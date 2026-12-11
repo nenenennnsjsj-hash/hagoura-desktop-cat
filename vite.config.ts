@@ -31,6 +31,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: '0.0.0.0',
+    allowedHosts: true,
     fs: { allow: [resolve(__dirname)] },
   },
   clearScreen: false,
