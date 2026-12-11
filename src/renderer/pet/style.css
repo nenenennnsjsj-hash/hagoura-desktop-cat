@@ -1,0 +1,119 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  font-family:
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+#stage canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* browser preview only: checkerboard so transparency is visible */
+body.browser-preview {
+  background:
+    linear-gradient(45deg, #e8e2d8 25%, transparent 25%),
+    linear-gradient(-45deg, #e8e2d8 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e8e2d8 75%),
+    linear-gradient(-45deg, transparent 75%, #e8e2d8 75%);
+  background-size: 32px 32px;
+  background-position:
+    0 0,
+    0 16px,
+    16px -16px,
+    -16px 0;
+  background-color: #f4efe6;
+}
+
+.bubble {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 240px;
+  padding: 8px 14px;
+  background: rgba(255, 253, 248, 0.96);
+  border: 2px solid #7a2c3e;
+  border-radius: 16px;
+  color: #5c2733;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  opacity: 1;
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease;
+  box-shadow: 0 4px 14px rgba(122, 44, 62, 0.18);
+  z-index: 10;
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 14px;
+  background: rgba(255, 253, 248, 0.96);
+  border-right: 2px solid #7a2c3e;
+  border-bottom: 2px solid #7a2c3e;
+  border-radius: 3px;
+  rotate: 45deg;
+}
+
+.bubble.hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-6px);
+}
+
+.hearts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.heart-float {
+  position: absolute;
+  font-size: 18px;
+  animation: floatUp 1.6s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes floatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-90px) scale(1.25) rotate(12deg);
+  }
+}
+
+body.dragging {
+  cursor: grabbing;
+}

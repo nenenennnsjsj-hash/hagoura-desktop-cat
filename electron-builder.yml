@@ -1,0 +1,45 @@
+appId: com.desktopcat.app
+productName: Desktop Cat
+copyright: © 2026 Desktop Cat Team
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/main/**/*
+  - dist/preload/**/*
+  - dist/renderer/**/*
+  - assets/**/*
+  - package.json
+asar: true
+compression: normal
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/cat/icons/icon_512.png
+  # set to true (requires wine on Linux / native on Windows) to embed the
+  # icon + version resources into the .exe itself
+  signAndEditExecutable: false
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  shortcutName: Desktop Cat
+  runAfterFinish: true
+
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  category: public.app-category.entertainment
+  icon: assets/cat/icons/icon_512.png
+  darkModeSupport: true
+
+linux:
+  target:
+    - AppImage
+  category: Utility
+  icon: assets/cat/icons/icon_512.png
+  maintainer: Desktop Cat Team
