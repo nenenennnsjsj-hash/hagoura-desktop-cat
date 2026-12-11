@@ -48,6 +48,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
     affection: 70,
     independence: 40,
   },
+  stats: {
+    happiness: 75,
+    energy: 80,
+    affection: 60,
+  },
   windowX: null,
   windowY: null,
 };

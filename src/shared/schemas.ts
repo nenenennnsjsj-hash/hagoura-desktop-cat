@@ -6,7 +6,13 @@ export const traitsSchema = z.object({
   laziness: z.number().min(0).max(100),
   affection: z.number().min(0).max(100),
   independence: z.number().min(0).max(100),
-});
+}).strict();
+
+export const petStatsSchema = z.object({
+  happiness: z.number().min(0).max(100),
+  energy: z.number().min(0).max(100),
+  affection: z.number().min(0).max(100),
+}).strict();
 
 export const settingsSchema = z.object({
   petName: z.string().min(1).max(32),
@@ -20,6 +26,7 @@ export const settingsSchema = z.object({
   alwaysOnTop: z.boolean(),
   scale: z.number().min(0.5).max(2),
   traits: traitsSchema,
+  stats: petStatsSchema,
   windowX: z.number().nullable(),
   windowY: z.number().nullable(),
 });

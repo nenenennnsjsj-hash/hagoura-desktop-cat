@@ -1,3 +1,6 @@
+// Enable PixiJS shader compilation in CSP-restricted contexts (Electron
+// sandboxed renderers block eval). Must load before any Application exists.
+import 'pixi.js/unsafe-eval';
 import { Application, Ticker } from 'pixi.js';
 import { AnimationController } from '../../animation/animation-controller';
 import { SpriteLibrary } from '../../animation/sprite-loader';

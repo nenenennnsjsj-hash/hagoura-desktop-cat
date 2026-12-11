@@ -1,5 +1,5 @@
-import { ipcMain, BrowserWindow } from 'electron';
-import { IPC } from '../../shared/constants';
+import { ipcMain, BrowserWindow, screen } from 'electron';
+import { IPC, PET_WINDOW_HEIGHT, PET_WINDOW_WIDTH } from '../../shared/constants';
 import {
   engineCommandSchema,
   hoverSchema,
@@ -37,19 +37,40 @@ export function registerIpc(settings: SettingsStore, onEngineCommand: EngineComm
 
   ipcMain.handle(IPC.settingsSet, (_e, raw) => {
     const patch = settingsPatchSchema.parse(raw);
-    if ('autostart' in patch && patch.autostart !== undefined) {
+
+    if (patch.autostart !== undefined) {
       setAutostart(patch.autostart);
     }
-    if ('alwaysOnTop' in patch) {
+    if (patch.alwaysOnTop !== undefined) {
+      getPetWindow()?.setAlwaysOnTop(!!patch.alwaysOnTop, 'screen-saver');
+    }
+
+    // resize the pet window when scale changes, keeping its bottom edge fixed
+    if (patch.scale !== undefined) {
       const win = getPetWindow();
-      win?.setAlwaysOnTop(!!patch.alwaysOnTop, 'screen-saver');
+      if (win) {
+        const before = settings.get();
+        const [x, y] = win.getPosition();
+        const [, oldH] = win.getSize();
+        const w = Math.round(PET_WINDOW_WIDTH * patch.scale);
+        const h = Math.round(PET_WINDOW_HEIGHT * patch.scale);
+        win.setSize(w, h);
+        win.setPosition(Math.round(x), Math.round(y + oldH - h));
+        void before;
+      }
     }
+
+    // null position = snap back to the default corner
+    if (patch.windowX === null && patch.windowY === null) {
+      const win = getPetWindow();
+      if (win) {
+        const [w, h] = win.getSize();
+        const wa = screen.getPrimaryDisplay().workArea;
+        movePetWindowTo(wa.x + wa.width - w - 40, wa.y + wa.height - h - 24);
+      }
+    }
+
     const next = settings.set(patch);
-    // persist pet position when it moves
-    const pos = persistPetPosition();
-    if (pos && (next.windowX !== pos.x || next.windowY !== pos.y)) {
-      // don't spam store while dragging: only sync when asked via patch
-    }
     broadcast(next);
     return next;
   });

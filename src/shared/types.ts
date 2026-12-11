@@ -76,6 +76,7 @@ export interface AppSettings {
   alwaysOnTop: boolean;
   scale: number;
   traits: PersonalityTraits;
+  stats: PetStats;
   windowX: number | null;
   windowY: number | null;
 }

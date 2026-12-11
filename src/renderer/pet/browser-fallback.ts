@@ -26,11 +26,12 @@ export function installBrowserFallback(): CatAPI {
       return () => listeners.delete(cb);
     },
     getManifest: async () => {
-      const res = await fetch('cat/manifest.json');
+      const res = await fetch(new URL('/cat/manifest.json', window.location.origin));
       return (await res.json()) as AssetManifest;
     },
+    // root-absolute so pages at any depth (/pet/, /panel/) resolve correctly
     getAssetUrl: (relPath: string) =>
-      new URL(`cat/${relPath.replace(/^\/+/, '')}`, window.location.href).href,
+      new URL(`/cat/${relPath.replace(/^\/+/, '')}`, window.location.origin).href,
     getDisplays: async () => [
       {
         id: 1,

@@ -22,9 +22,26 @@ export class InputController {
   private dragging = false;
   private dragStartScreen: Point | null = null;
   private hoverState = false;
+  private pendingDelta: Point = { x: 0, y: 0 };
+  private flushScheduled = false;
 
   get isDragging(): boolean {
     return this.dragging;
+  }
+
+  /** Coalesce drag movement to one window move per animation frame. */
+  private flushDrag(): void {
+    if (this.flushScheduled) return;
+    this.flushScheduled = true;
+    requestAnimationFrame(() => {
+      this.flushScheduled = false;
+      const d = this.pendingDelta;
+      if (d.x !== 0 || d.y !== 0) {
+        void this.deps.api.moveWindowBy(d.x, d.y).catch(() => undefined);
+        d.x = 0;
+        d.y = 0;
+      }
+    });
   }
 
   constructor(private readonly deps: InputDeps) {
@@ -110,11 +127,22 @@ export class InputController {
         break;
       case 'drag-move':
         if (this.dragging) {
-          void api.moveWindowBy(ev.delta.x, ev.delta.y);
+          // keep the engine position in sync so the window never snaps back
+          // to its pre-drag location when window-follow resumes
+          const pos = engine.mover.position;
+          engine.mover.moveTo({ x: pos.x + ev.delta.x, y: pos.y + ev.delta.y });
+          this.pendingDelta.x += ev.delta.x;
+          this.pendingDelta.y += ev.delta.y;
+          this.flushDrag();
         }
         break;
       case 'drag-end':
         if (this.dragging && this.dragStartScreen) {
+          // flush any residual movement immediately
+          if (this.pendingDelta.x !== 0 || this.pendingDelta.y !== 0) {
+            void api.moveWindowBy(this.pendingDelta.x, this.pendingDelta.y).catch(() => undefined);
+            this.pendingDelta = { x: 0, y: 0 };
+          }
           const dropDist = Math.hypot(
             ev.point.x - this.dragStartScreen.x,
             ev.point.y - this.dragStartScreen.y,

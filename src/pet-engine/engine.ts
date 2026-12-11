@@ -59,6 +59,7 @@ export class PetEngine {
   private readonly events: EngineEvents;
   private traitsCtx: BehaviorContext;
   private bubbleTimer = 0;
+  private nextBubbleIn = 14_000;
   private statsTimer = 0;
   private animFlavour = 0;
 
@@ -170,12 +171,10 @@ export class PetEngine {
     if (paused || dtMs <= 0) return;
 
     const state = this.machine.state;
-    this.traitsCtx = {
-      ...this.traitsCtx,
-      stats: this.stats,
-      pointerNear: pointer != null,
-      hour: new Date().getHours(),
-    };
+    // update context in place — zero per-frame allocations
+    this.traitsCtx.stats = this.stats;
+    this.traitsCtx.pointerNear = pointer != null;
+    this.traitsCtx.hour = new Date().getHours();
 
     // follow cursor target
     if (state === 'FOLLOWING_CURSOR' && pointer) {
@@ -207,10 +206,11 @@ export class PetEngine {
       this.events.onStats?.(this.stats);
     }
 
-    // occasional bubble
+    // occasional bubble (threshold rolled once per gap, not per frame)
     this.bubbleTimer += dtMs;
-    if (this.bubbleTimer > 14000 + this.rng() * 16000) {
+    if (this.bubbleTimer > this.nextBubbleIn) {
       this.bubbleTimer = 0;
+      this.nextBubbleIn = 14_000 + this.rng() * 16_000;
       this.events.onBubble?.(this.bubbleLine());
     }
   }

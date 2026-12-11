@@ -3,6 +3,7 @@ import {
   engineCommandSchema,
   settingsPatchSchema,
   settingsSchema,
+  petStatsSchema,
 } from '../shared/schemas';
 import { DEFAULT_SETTINGS, IPC_CHANNEL_LIST } from '../shared/constants';
 
@@ -22,6 +23,23 @@ describe('settings schema', () => {
 
   it('rejects an empty name', () => {
     expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, petName: '' }).success).toBe(false);
+  });
+
+  it('validates pet stats bounds strictly', () => {
+    expect(petStatsSchema.safeParse({ happiness: 50, energy: 0, affection: 100 }).success).toBe(
+      true,
+    );
+    expect(petStatsSchema.safeParse({ happiness: 101, energy: 50, affection: 50 }).success).toBe(
+      false,
+    );
+    expect(petStatsSchema.safeParse({ happiness: -1, energy: 50, affection: 50 }).success).toBe(
+      false,
+    );
+    expect(petStatsSchema.safeParse({ happiness: 50, energy: 50 }).success).toBe(false);
+    expect(
+      petStatsSchema.safeParse({ happiness: 50, energy: 50, affection: 50, extra: 1 }).success,
+    ).toBe(false);
+    expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, stats: { happiness: 500, energy: 50, affection: 50 } }).success).toBe(false);
   });
 
   it('partial patches validate', () => {

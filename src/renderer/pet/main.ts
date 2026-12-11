@@ -33,11 +33,24 @@ async function bootstrap(): Promise<void> {
     onStateChange: (_from, to) => {
       onStateChanged(to);
     },
+    onStats: () => persistStats(),
   });
 
   let currentSettings: AppSettings = settings;
   engine.setTraits(settings.traits);
-  engine.stats = { happiness: 75, energy: 80, affection: 60 };
+  engine.stats = { ...settings.stats };
+
+  // persist drifting stats every 30 s (survives restarts)
+  let lastStatsSave = 0;
+  let lastWinX = Number.NaN;
+  let lastWinY = Number.NaN;
+  const persistStats = (force = false): void => {
+    const now = Date.now();
+    if (force || now - lastStatsSave > 30_000) {
+      lastStatsSave = now;
+      void api.setSetting('stats', { ...engine.stats }).catch(() => undefined);
+    }
+  };
 
   const scene = await PetScene.create(
     document.getElementById('stage')!,
@@ -59,7 +72,14 @@ async function bootstrap(): Promise<void> {
         scene.setFlip(engine.mover.state.facing === -1);
         if (isElectron && !input.isDragging) {
           const p = engine.mover.position;
-          void api.moveWindowTo(p.x - window.innerWidth / 2, p.y - window.innerHeight * 0.92);
+          const tx = p.x - window.innerWidth / 2;
+          const ty = p.y - window.innerHeight * 0.92;
+          // skip IPC entirely while the cat is standing still
+          if (Math.abs(tx - lastWinX) > 0.5 || Math.abs(ty - lastWinY) > 0.5) {
+            lastWinX = tx;
+            lastWinY = ty;
+            void api.moveWindowTo(tx, ty).catch(() => undefined);
+          }
         }
       },
     },
@@ -142,8 +162,23 @@ async function bootstrap(): Promise<void> {
         engine.wake();
         audio.meow(0.9);
         break;
+      case 'reset-stats':
+        engine.stats = { happiness: 75, energy: 80, affection: 60 };
+        persistStats(true);
+        break;
     }
   });
+
+  // smoke tests & debugging hook
+  (window as unknown as { __desktopCat: unknown }).__desktopCat = {
+    engine,
+    scene,
+    audio,
+    get state() {
+      return engine.state;
+    },
+  };
+  (window as unknown as { __desktopCatReady: boolean }).__desktopCatReady = true;
 
   // first clip + greeting
   scene.play('idle', { restart: true });
@@ -151,6 +186,9 @@ async function bootstrap(): Promise<void> {
     scene.showBubble(`hi! I'm ${currentSettings.petName}~`);
     if (currentSettings.soundEnabled) audio.meow(1);
   }, 600);
+
+  // flush stats when the window goes away
+  window.addEventListener('beforeunload', () => persistStats(true));
 }
 
 void bootstrap();

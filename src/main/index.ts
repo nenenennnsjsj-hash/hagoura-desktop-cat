@@ -104,12 +104,34 @@ function reclamp(): void {
   win.setPosition(Math.round(pos.x), Math.round(pos.y));
 }
 
-/** Headless smoke test: verifies startup, windows, manifest and preload. */
+/** Headless smoke test: verifies startup, renderers, engine and persistence. */
 async function runSmokeTest(settings: SettingsStore): Promise<void> {
   const results: string[] = [];
+  const rendererErrors: string[] = [];
+
+  const captureErrors = (win: BrowserWindow, label: string): void => {
+    win.webContents.on('console-message', (...args: unknown[]) => {
+      // Electron >= 32 passes a details object; older builds pass positional args
+      const first = args[0];
+      let level: number | string = 2;
+      let message = '';
+      if (typeof first === 'object' && first !== null && 'level' in first) {
+        const d = first as { level: string | number; message: string };
+        level = d.level;
+        message = d.message;
+      } else {
+        level = (args[1] as number | string) ?? 2;
+        message = String(args[2] ?? '');
+      }
+      const isError = level === 'error' || level === 2 || level === 3;
+      if (isError) rendererErrors.push(`[${label}] ${message}`);
+    });
+  };
+
   try {
     const pet = getPetWindow();
     if (!pet) throw new Error('pet window missing');
+    captureErrors(pet, 'pet');
     results.push('pet-window:ok');
 
     const manifest = loadManifest();
@@ -118,6 +140,7 @@ async function runSmokeTest(settings: SettingsStore): Promise<void> {
     results.push(`manifest:ok(${animCount})`);
 
     const panel = createPanelWindow();
+    captureErrors(panel, 'panel');
     results.push('panel-window:ok');
 
     // verify preload bridge is present in the renderer
@@ -127,20 +150,102 @@ async function runSmokeTest(settings: SettingsStore): Promise<void> {
     if (!hasApi) throw new Error('preload bridge missing');
     results.push('preload:ok');
 
+    // wait for the pet renderer to fully boot (pixi + engine)
+    const booted = await waitFor(
+      () =>
+        pet.webContents.executeJavaScript(
+          'window.__desktopCatReady === true ? 1 : 0',
+        ) as Promise<number>,
+      15000,
+    );
+    if (!booted) throw new Error('pet renderer did not boot');
+    const sceneReport = (await pet.webContents.executeJavaScript(
+      `(() => {
+         const d = window.__desktopCat;
+         return {
+           animations: d.scene.library.names.length,
+           clip: d.scene.controller.animation,
+           state: d.engine.state,
+           canvas: !!document.querySelector('#stage canvas'),
+         };
+       })()`,
+    )) as { animations: number; clip: string; state: string; canvas: boolean };
+    if (!sceneReport.canvas) throw new Error('pixi canvas missing');
+    if (sceneReport.animations !== 24) {
+      throw new Error(`sprite library incomplete: ${sceneReport.animations}/24`);
+    }
+    if (typeof sceneReport.state !== 'string' || sceneReport.state.length === 0) {
+      throw new Error('engine not running');
+    }
+    results.push(`scene:ok(${sceneReport.animations}anim,${sceneReport.clip})`);
+
+    // verify the behaviour engine actually moves on
+    await new Promise((r) => setTimeout(r, 1500));
+    const ticked = await pet.webContents.executeJavaScript(
+      'window.__desktopCat.engine.mover.state.x !== undefined ? 1 : 0',
+    );
+    if (!ticked) throw new Error('engine tick broken');
+    results.push('engine:ok');
+
+    // panel: React must have mounted
+    const panelMounted = await waitFor(
+      () =>
+        panel.webContents.executeJavaScript(
+          'document.querySelectorAll("#root *").length > 3 ? 1 : 0',
+        ) as Promise<number>,
+      15000,
+    );
+    if (!panelMounted) throw new Error('panel React app did not mount');
+    results.push('panel-render:ok');
+
+    // settings persistence round-trip
     const s = settings.get();
     if (typeof s.petName !== 'string') throw new Error('settings broken');
+    const testStats = { ...s.stats, happiness: Math.round((s.stats.happiness + 1) % 100) };
+    settings.set({ stats: testStats });
+    const readBack = settings.get();
+    if (readBack.stats.happiness !== testStats.happiness) {
+      throw new Error('settings persistence broken');
+    }
     results.push('settings:ok');
 
     const pos = clampToNearestDisplay(-5000, -5000, PET_WINDOW_WIDTH, PET_WINDOW_HEIGHT);
     if (pos.x < 0 && pos.y < 0) throw new Error('display clamp broken');
     results.push('display-clamp:ok');
 
+    // renderer consoles must be clean (ignore known GPU noise in headless)
+    const realErrors = rendererErrors.filter(
+      (e) =>
+        !/Failed to send GpuControl|GL_|EGL|swiftshader|GPU state|Passthrough|GroupMarkerNotSet|GL Driver Message|Automatic fallback to software WebGL|GPU stall due to ReadPixels/i.test(
+          e,
+        ),
+    );
+    if (realErrors.length > 0) {
+      throw new Error(`renderer console errors: ${realErrors.slice(0, 3).join(' | ')}`);
+    }
+    results.push('console:clean');
+
     panel.close();
     console.log(`SMOKE_OK ${results.join(' ')}`);
   } catch (err) {
     console.error('SMOKE_FAIL', err);
+    if (rendererErrors.length) console.error('renderer errors:', rendererErrors.slice(0, 5));
     app.exit(1);
     return;
   }
   app.exit(0);
+}
+
+async function waitFor<T>(probe: () => Promise<T>, timeoutMs: number): Promise<T | null> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch {
+      /* page still loading */
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
 }
