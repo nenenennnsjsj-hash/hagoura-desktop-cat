@@ -1,4 +1,6 @@
 import { app, BrowserWindow, protocol, screen } from 'electron';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ASSET_PROTOCOL, IPC, PET_WINDOW_HEIGHT, PET_WINDOW_WIDTH } from '../shared/constants';
 import { SettingsStore } from '../storage/settings-store';
 import { registerAssetProtocol, loadManifest } from './assets';
@@ -10,6 +12,7 @@ import { clampToNearestDisplay } from './system/displays';
 import { setAutostart } from './system/autostart';
 
 const SMOKE = process.argv.includes('--smoke-test');
+const SHOTS = process.argv.includes('--screenshot');
 
 // custom scheme privileges must be registered before app ready
 protocol.registerSchemesAsPrivileged([
@@ -87,6 +90,11 @@ async function main(): Promise<void> {
 
   if (SMOKE) {
     void runSmokeTest(settings);
+  } else if (SHOTS) {
+    void runScreenshotMode().catch((err) => {
+      console.error('SHOTS_FAIL', err);
+      app.exit(1);
+    });
   } else if (devServerUrl) {
     // in dev, open the control panel for convenience
     setTimeout(() => createPanelWindow(devServerUrl), 800);
@@ -102,6 +110,80 @@ function reclamp(): void {
   const [w, h] = win.getSize();
   const pos = clampToNearestDisplay(x, y, w, h);
   win.setPosition(Math.round(pos.x), Math.round(pos.y));
+}
+
+/** Capture real screenshots of the running app (used for docs/preview). */
+async function runScreenshotMode(): Promise<void> {
+  const pet = getPetWindow();
+  if (!pet) {
+    console.error('no pet window');
+    app.exit(1);
+    return;
+  }
+  const panel = createPanelWindow();
+  const booted = await waitFor(
+    () => pet.webContents.executeJavaScript('window.__desktopCatReady === true ? 1 : 0') as Promise<number>,
+    15000,
+  );
+  if (!booted) {
+    console.error('pet renderer did not boot');
+    app.exit(1);
+    return;
+  }
+  const panelReady = await waitFor(
+    () =>
+      panel.webContents.executeJavaScript(
+        'document.querySelectorAll("#root *").length > 3 ? 1 : 0',
+      ) as Promise<number>,
+    15000,
+  );
+  if (!panelReady) {
+    console.error('panel did not render');
+    app.exit(1);
+    return;
+  }
+
+  const outDir = join(process.cwd(), 'screenshots');
+  mkdirSync(outDir, { recursive: true });
+
+  const shoot = async (name: string, win: BrowserWindow): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 350));
+    const img = await win.webContents.capturePage();
+    writeFileSync(join(outDir, name), img.toPNG());
+    console.log('shot', name);
+  };
+  const force = (js: string) => pet.webContents.executeJavaScript(js);
+
+  // freeze the behaviour engine so the forced clip cannot be overridden
+  // (wrapped in an IIFE: executeJavaScript must return a clonable value)
+  await force('(() => { window.__desktopCat.engine.tick = () => {}; })();');
+  await force('document.getElementById("bubble")?.classList.add("hidden");');
+
+  const states: Array<{ name: string; anim: string; bubble?: string; hearts?: boolean }> = [
+    { name: '01-idle.png', anim: 'idle', bubble: 'mrrp~' },
+    { name: '02-walk.png', anim: 'walk' },
+    { name: '03-run.png', anim: 'run', bubble: 'wheee!' },
+    { name: '04-play.png', anim: 'play', hearts: true },
+    { name: '05-love.png', anim: 'love', bubble: 'purr~ ❤', hearts: true },
+    { name: '06-petting.png', anim: 'petting', bubble: 'that feels nice~', hearts: true },
+    { name: '07-sleep.png', anim: 'sleep', bubble: 'zzz...' },
+    { name: '08-stretch.png', anim: 'stretch' },
+  ];
+  for (const s of states) {
+    await force(`window.__desktopCat.scene.play(${JSON.stringify(s.anim)}, { restart: true });`);
+    if (s.bubble) {
+      await force(`window.__desktopCat.scene.showBubble(${JSON.stringify(s.bubble)}, 60000);`);
+    }
+    if (s.hearts) {
+      await force('window.__desktopCat.scene.spawnHearts(6);');
+    }
+    await shoot(s.name, pet);
+    await force('document.getElementById("bubble")?.classList.add("hidden");');
+    await force('document.getElementById("hearts")?.replaceChildren();');
+  }
+  await shoot('09-panel.png', panel);
+  console.log('SHOTS_OK');
+  app.exit(0);
 }
 
 /** Headless smoke test: verifies startup, renderers, engine and persistence. */
