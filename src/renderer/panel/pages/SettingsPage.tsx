@@ -1,39 +1,40 @@
 import { Card, SectionTitle, Slider, TextInput, Toggle, Button } from '../components/ui';
 import { usePanelStore } from '../store';
+import { t } from '../i18n';
 
 export function SettingsPage(): JSX.Element {
-  const { settings, setSetting, reset } = usePanelStore();
+  const { settings, setSetting, reset, lang } = usePanelStore();
   if (!settings) return <div />;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#3d2b2f]">Settings</h1>
-        <p className="text-sm text-[#8d7b7f] mt-1">Everything about your companion.</p>
+        <h1 className="text-2xl font-bold text-[#3d2b2f]">{t(lang, 'settingsTitle')}</h1>
+        <p className="text-sm text-[#8d7b7f] mt-1">{t(lang, 'everythingAbout')}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-6">
         <Card>
-          <SectionTitle>Identity</SectionTitle>
+          <SectionTitle>{t(lang, 'identity')}</SectionTitle>
           <TextInput
-            label="Pet name"
+            label={t(lang, 'petName')}
             value={settings.petName}
             maxLength={24}
-            onChange={(v) => void setSetting('petName', v || 'Mochi')}
+            onChange={(v) => void setSetting('petName', v || 'هجورة')}
           />
         </Card>
 
         <Card>
-          <SectionTitle>Sound</SectionTitle>
+          <SectionTitle>{t(lang, 'sound')}</SectionTitle>
           <Toggle
-            label="Meows & purrs"
-            description="Synthesized locally — no downloads"
+            label={t(lang, 'meows')}
+            description={t(lang, 'meowsDesc')}
             checked={settings.soundEnabled}
             onChange={(v) => void setSetting('soundEnabled', v)}
           />
           <div className="mt-4">
             <Slider
-              label="Volume"
+              label={t(lang, 'volume')}
               value={Math.round(settings.volume * 100)}
               suffix="%"
               onChange={(v) => void setSetting('volume', v / 100)}
@@ -42,38 +43,38 @@ export function SettingsPage(): JSX.Element {
         </Card>
 
         <Card>
-          <SectionTitle>Desktop behaviour</SectionTitle>
+          <SectionTitle>{t(lang, 'desktopBehaviour')}</SectionTitle>
           <Toggle
-            label="Click-through"
-            description="Mouse passes through the cat window except when hovering the cat"
+            label={t(lang, 'clickThrough')}
+            description={t(lang, 'clickDesc')}
             checked={settings.clickThrough}
             onChange={(v) => void setSetting('clickThrough', v)}
           />
           <Toggle
-            label="Always on top"
-            description="Keep the cat above other windows"
+            label={t(lang, 'alwaysOnTop')}
+            description={t(lang, 'atopDesc')}
             checked={settings.alwaysOnTop}
             onChange={(v) => void setSetting('alwaysOnTop', v)}
           />
           <Toggle
-            label="Speech bubbles"
-            description="Show cute messages"
+            label={t(lang, 'bubbles')}
+            description={t(lang, 'bubblesDesc')}
             checked={settings.bubblesEnabled}
             onChange={(v) => void setSetting('bubblesEnabled', v)}
           />
         </Card>
 
         <Card>
-          <SectionTitle>App</SectionTitle>
+          <SectionTitle>{t(lang, 'appSec')}</SectionTitle>
           <Toggle
-            label="Launch on startup"
-            description="Start with your computer"
+            label={t(lang, 'autostart')}
+            description={t(lang, 'autostartDesc')}
             checked={settings.autostart}
             onChange={(v) => void setSetting('autostart', v)}
           />
           <div className="mt-4">
             <Slider
-              label="Cat size"
+              label={t(lang, 'catSize')}
               value={Math.round(settings.scale * 100)}
               suffix="%"
               min={60}
@@ -85,10 +86,10 @@ export function SettingsPage(): JSX.Element {
             <Button
               variant="ghost"
               onClick={() => {
-                if (confirm('Reset all settings to defaults?')) void reset();
+                if (confirm(t(lang, 'resetConfirm'))) void reset();
               }}
             >
-              Reset all settings
+              {t(lang, 'resetAll')}
             </Button>
           </div>
         </Card>

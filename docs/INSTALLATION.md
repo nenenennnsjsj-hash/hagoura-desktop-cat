@@ -24,9 +24,9 @@ tray icon (🐱) for *Control panel*, *Hide/Show*, *Pause/Resume* and *Quit*.
 ## Build installers
 
 ```bash
-npm run dist:win     # → release/Desktop Cat-1.0.0-win-x64.exe   (NSIS one-click installer)
-                     # → release/Desktop Cat-1.0.0-win-x64.zip   (portable)
-npm run dist:linux   # → release/Desktop Cat-1.0.0-linux-x86_64.AppImage
+npm run dist:win     # → release/Desktop Cat-1.1.0-win-x64.exe   (NSIS one-click installer)
+                     # → release/Desktop Cat-1.1.0-win-x64.zip   (portable)
+npm run dist:linux   # → release/Desktop Cat-1.1.0-linux-x86_64.AppImage
 ```
 
 macOS (`.dmg`) requires a macOS host or CI runner — the configuration is ready
@@ -42,7 +42,7 @@ for a turnkey CI build of all three platforms.
   stamp icon/version resources into the exe). Building on Windows (or with Wine
   installed) can flip it back to `true` in `electron-builder.yml`.
 - Linux AppImage needs `libfuse2` to double-click-run; alternatively
-  `./Desktop Cat-1.0.0-linux-x86_64.AppImage --appimage-extract-and-run`.
+  `./Desktop Cat-1.1.0-linux-x86_64.AppImage --appimage-extract-and-run`.
 
 ## First run
 

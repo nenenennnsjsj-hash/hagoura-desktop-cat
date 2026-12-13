@@ -31,7 +31,7 @@ export const PET_WINDOW_WIDTH = 420;
 export const PET_WINDOW_HEIGHT = 420;
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  petName: 'Mochi',
+  petName: 'هجورة',
   soundEnabled: true,
   volume: 0.5,
   bubblesEnabled: true,

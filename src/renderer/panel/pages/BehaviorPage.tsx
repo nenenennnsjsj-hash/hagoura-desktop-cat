@@ -1,17 +1,23 @@
 import { Card, SectionTitle, Slider } from '../components/ui';
 import { usePanelStore } from '../store';
+import { t, type StringKey } from '../i18n';
 import type { PersonalityTraits } from '../../../shared/types';
 
-const TRAIT_INFO: { key: keyof PersonalityTraits; label: string; low: string; high: string }[] = [
-  { key: 'playfulness', label: 'Playfulness', low: 'calm', high: 'zoomies' },
-  { key: 'curiosity', label: 'Curiosity', low: 'indifferent', high: 'explorer' },
-  { key: 'laziness', label: 'Laziness', low: 'energetic', high: 'professional napper' },
-  { key: 'affection', label: 'Affection', low: 'independent', high: 'cuddle bug' },
-  { key: 'independence', label: 'Independence', low: 'clingy', high: 'free spirit' },
+const TRAIT_INFO: {
+  key: keyof PersonalityTraits;
+  label: StringKey;
+  low: StringKey;
+  high: StringKey;
+}[] = [
+  { key: 'playfulness', label: 'playfulness', low: 'tPlayLow', high: 'tPlayHigh' },
+  { key: 'curiosity', label: 'curiosity', low: 'tCurLow', high: 'tCurHigh' },
+  { key: 'laziness', label: 'laziness', low: 'tLazLow', high: 'tLazHigh' },
+  { key: 'affection', label: 'affectionTrait', low: 'tAffLow', high: 'tAffHigh' },
+  { key: 'independence', label: 'independence', low: 'tIndLow', high: 'tIndHigh' },
 ];
 
 export function BehaviorPage(): JSX.Element {
-  const { settings, setSetting } = usePanelStore();
+  const { settings, setSetting, lang } = usePanelStore();
   if (!settings) return <div />;
 
   const setTrait = (key: keyof PersonalityTraits, v: number) => {
@@ -21,25 +27,25 @@ export function BehaviorPage(): JSX.Element {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#3d2b2f]">Personality</h1>
+        <h1 className="text-2xl font-bold text-[#3d2b2f]">{t(lang, 'personalityTitle')}</h1>
         <p className="text-sm text-[#8d7b7f] mt-1">
-          Shape how {settings.petName} behaves when you're not looking. Changes apply live.
+          {t(lang, 'shapeHow', { name: settings.petName })}
         </p>
       </div>
 
       <Card>
-        <SectionTitle sub="Traits drive the weighted behaviour engine">Traits</SectionTitle>
+        <SectionTitle sub={t(lang, 'traitsSub')}>{t(lang, 'traits')}</SectionTitle>
         <div className="space-y-6">
-          {TRAIT_INFO.map((t) => (
-            <div key={t.key}>
+          {TRAIT_INFO.map((tr) => (
+            <div key={tr.key}>
               <Slider
-                label={t.label}
-                value={settings.traits[t.key]}
-                onChange={(v) => setTrait(t.key, v)}
+                label={t(lang, tr.label)}
+                value={settings.traits[tr.key]}
+                onChange={(v) => setTrait(tr.key, v)}
               />
               <div className="flex justify-between text-[11px] text-[#b4a3a7] mt-1">
-                <span>{t.low}</span>
-                <span>{t.high}</span>
+                <span>{t(lang, tr.low)}</span>
+                <span>{t(lang, tr.high)}</span>
               </div>
             </div>
           ))}
@@ -47,12 +53,8 @@ export function BehaviorPage(): JSX.Element {
       </Card>
 
       <Card>
-        <SectionTitle sub="Automatically drifting stats">Needs</SectionTitle>
-        <p className="text-sm text-[#8d7b7f] leading-relaxed">
-          Energy drops while playing and recovers during sleep. Happiness rises with petting,
-          feeding and play. Affection grows the more you interact and slowly fades if you stay
-          away — so visit your cat now and then! 🐾
-        </p>
+        <SectionTitle>{t(lang, 'needs')}</SectionTitle>
+        <p className="text-sm text-[#8d7b7f] leading-relaxed">{t(lang, 'needsBody')}</p>
       </Card>
     </div>
   );

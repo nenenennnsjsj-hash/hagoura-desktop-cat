@@ -13,7 +13,6 @@ describe('performance budgets', () => {
       engine.tick({ dtMs: 16.7, pointer: { x: 900, y: 500 }, pointerOnCat: false, paused: false });
     }
     const elapsed = performance.now() - t0;
-    // eslint-disable-next-line no-console
     console.log(`[perf] 10k engine ticks: ${elapsed.toFixed(1)} ms`);
     expect(elapsed).toBeLessThan(500);
   });

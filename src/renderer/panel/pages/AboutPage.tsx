@@ -1,25 +1,29 @@
 import { Card, SectionTitle } from '../components/ui';
 import { usePanelStore } from '../store';
+import { t } from '../i18n';
 
 export function AboutPage(): JSX.Element {
-  const { manifest, settings } = usePanelStore();
+  const { manifest, settings, lang } = usePanelStore();
   if (!manifest) return <div />;
 
   const anims = Object.values(manifest.animations).sort((a, b) => a.name.localeCompare(b.name));
+  const frames = anims.reduce((n, a) => n + a.frames, 0);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#3d2b2f]">About</h1>
+        <h1 className="text-2xl font-bold text-[#3d2b2f]">{t(lang, 'aboutTitle')}</h1>
         <p className="text-sm text-[#8d7b7f] mt-1">
-          {settings?.petName ?? 'Your cat'} is rendered from {anims.length} hand-built animations
-          ({anims.reduce((n, a) => n + a.frames, 0)} frames), generated from your cat's reference
-          artwork.
+          {t(lang, 'aboutBody', {
+            name: settings?.petName ?? 'هجورة',
+            anims: anims.length,
+            frames,
+          })}
         </p>
       </div>
 
       <Card>
-        <SectionTitle sub="The complete animation library">Animation manifest</SectionTitle>
+        <SectionTitle sub={t(lang, 'animManifestSub')}>{t(lang, 'animManifest')}</SectionTitle>
         <div className="grid grid-cols-3 gap-3">
           {anims.map((a) => (
             <div
@@ -36,7 +40,7 @@ export function AboutPage(): JSX.Element {
       </Card>
 
       <Card>
-        <SectionTitle>Character identity</SectionTitle>
+        <SectionTitle>{t(lang, 'charIdentity')}</SectionTitle>
         <ul className="text-sm text-[#8d7b7f] space-y-1.5">
           {Object.entries(manifest.character).map(([k, v]) => (
             <li key={k}>
