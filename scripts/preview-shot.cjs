@@ -9,6 +9,9 @@ const { writeFileSync } = require('fs');
   const js = (code) => win.webContents.executeJavaScript(code, true);
   const shoot = async (name) => {
     await wait(650);
+    const st = await win.webContents.executeJavaScript(
+      `document.getElementById('bubble').textContent + ' @' + document.getElementById('bubble').style.left`, true);
+    console.log('state before', name, '=>', st);
     const img = await win.webContents.capturePage();
     writeFileSync('/home/user/desktop-cat/screenshots/' + name, img.toPNG());
     console.log('shot', name);
