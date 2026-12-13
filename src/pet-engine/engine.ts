@@ -4,7 +4,7 @@ import { lineFor } from '../shared/messages';
 import { StateMachine } from './state-machine';
 import { decideNext, type BehaviorContext } from './behavior';
 import { driftStats } from './stats';
-import { Mover, WALK_SPEED, RUN_SPEED, FOLLOW_SPEED } from './movement';
+import { Mover, WALK_SPEED, RUN_SPEED, FOLLOW_SPEED, FALL_SPEED } from './movement';
 
 /** Animation clip used for each engine state (flavours keep repetition low). */
 const STATE_ANIMATIONS: Record<PetStateName, readonly string[]> = {
@@ -139,8 +139,10 @@ export class PetEngine {
 
   drop(fromHeight: number): void {
     this.machine.force('FALLING');
+    // gravity: descend to the desktop floor line below the drop spot
+    this.mover.setTarget(this.mover.floorPoint(this.mover.position.x));
     if (fromHeight > 260) {
-      setTimeout(() => this.machine.force('SAD'), 950);
+      setTimeout(() => this.machine.force('SAD'), 1400);
     }
   }
 
@@ -187,6 +189,7 @@ export class PetEngine {
     if (state === 'WALKING' || state === 'SNEAKING') speed = WALK_SPEED;
     else if (state === 'RUNNING' || state === 'POUNCING') speed = RUN_SPEED;
     else if (state === 'FOLLOWING_CURSOR') speed = FOLLOW_SPEED;
+    else if (state === 'FALLING') speed = FALL_SPEED;
     this.mover.step(dtMs, speed);
 
     // state duration → next decision

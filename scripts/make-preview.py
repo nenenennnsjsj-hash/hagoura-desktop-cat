@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Generate a self-contained interactive preview of Desktop Cat.
-Sprites are embedded as WebP data URIs so the page works offline (workspace viewer)."""
+"""Generate the self-contained interactive preview of Desktop Cat (هجورة).
+
+The cat roams FREELY on a simulated desktop: it walks on the taskbar, jumps
+onto window title bars and strolls between windows - never trapped in an app.
+Sprites are embedded as WebP data URIs so the page works fully offline.
+"""
 import base64, io, json, os
 from PIL import Image
 
@@ -8,7 +12,7 @@ ROOT = '/home/user/desktop-cat'
 SPRITES = os.path.join(ROOT, 'assets/cat/spritesheets')
 OUT = os.path.join(ROOT, 'desktop-cat-preview.html')
 SCALE = 0.70
-Q = 76
+Q = 74
 
 manifest = json.load(open(os.path.join(ROOT, 'assets/cat/manifest.json')))
 sheets = {}
@@ -34,254 +38,573 @@ total = sum(len(v['src']) for v in sheets.values())
 print('total embedded:', total // 1024, 'KB')
 
 HTML = """<!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Desktop Cat — Interactive Preview</title>
+<title>هجورة — معاينة تفاعلية على سطح المكتب</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Segoe UI", system-ui, Tahoma, sans-serif; height: 100vh; display: flex;
-         overflow: hidden; background: #fdf3f6; }
-  /* ===== desktop pane ===== */
-  #desktop { flex: 1.5; position: relative; overflow: hidden;
-    background: linear-gradient(160deg, #d6c6e8 0%, #f8d8e0 55%, #fdecd6 100%); }
-  #sun { position: absolute; width: 340px; height: 340px; border-radius: 50%;
-    right: 14%; top: 10%; background: radial-gradient(circle, rgba(255,246,224,.95), rgba(255,246,224,0) 70%); }
-  #taskbar { position: absolute; bottom: 0; left: 0; right: 0; height: 52px;
-    background: rgba(40,28,46,.85); display: flex; align-items: center; justify-content: center; gap: 14px; }
-  .ticon { width: 34px; height: 34px; border-radius: 9px; }
-  #clock { position: absolute; right: 18px; color: #ffeaf0; font-size: 13px; }
-  #stage { position: absolute; inset: 0 0 52px 0; cursor: pointer; }
-  canvas { position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%); }
-  #bubble { position: absolute; left: 50%; top: 30%; background: #fff; border: 3px solid #8a4b6b; color: #8a4b6b;
-    padding: 8px 16px; border-radius: 16px; font-weight: 600; font-size: 15px;
-    transform: translateX(-50%); white-space: nowrap; pointer-events: none;
-    transition: opacity .25s; box-shadow: 0 4px 14px rgba(138,75,107,.25); }
-  #bubble.hidden { opacity: 0; }
-  .heart { position: absolute; font-size: 22px; pointer-events: none; animation: floatUp 1.8s ease-out forwards; }
-  @keyframes floatUp { from { opacity: 1; transform: translateY(0) scale(.8); }
-    to { opacity: 0; transform: translateY(-90px) scale(1.25) rotate(12deg); } }
-  #hint { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-    background: rgba(255,255,255,.75); padding: 7px 18px; border-radius: 999px;
-    color: #8a4b6b; font-size: 13px; font-weight: 600; backdrop-filter: blur(6px); }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: "Segoe UI", Tahoma, system-ui, sans-serif; }
 
-  /* ===== control panel replica ===== */
-  #panel { flex: 1; background: #fdf6f2; display: flex; min-width: 380px; max-width: 560px;
-    box-shadow: -8px 0 30px rgba(120,60,90,.12); overflow-y: auto; }
-  #side { width: 148px; background: #fff; padding: 18px 12px; display: flex; flex-direction: column; gap: 6px; }
-  .logo { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
-  .logo-badge { width: 36px; height: 36px; border-radius: 11px; background: #8a4b6b; color: #fff;
-    display: flex; align-items: center; justify-content: center; font-size: 18px; }
-  .logo b { font-size: 13px; color: #4a3040; line-height: 1.2; }
-  .logo small { color: #b394a4; font-size: 10px; }
-  .nav { text-align: right; padding: 9px 12px; border-radius: 11px; font-size: 13px;
-    color: #6d5261; cursor: pointer; font-weight: 600; }
+  /* ============ desktop ============ */
+  #desktop { position: fixed; inset: 0; overflow: hidden;
+    background: linear-gradient(165deg, #cfc2ec 0%, #f6d5df 52%, #fdecd2 100%); }
+  #sun { position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    left: 8%; top: 6%; background: radial-gradient(circle, rgba(255,246,224,.95), rgba(255,246,224,0) 70%); }
+  .cloud { position: absolute; background: rgba(255,255,255,.5); border-radius: 999px; filter: blur(2px); }
+  .desk-icons { position: absolute; top: 18px; right: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .desk-ic { width: 84px; text-align: center; color: #6d4560; font-size: 12px; font-weight: 600;
+    text-shadow: 0 1px 3px rgba(255,255,255,.7); }
+  .desk-ic div { font-size: 34px; margin-bottom: 3px; filter: drop-shadow(0 3px 5px rgba(120,60,90,.25)); }
+
+  /* ============ taskbar ============ */
+  #taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; z-index: 45;
+    background: rgba(42,28,48,.88); backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .ticon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center;
+    justify-content: center; font-size: 19px; background: rgba(255,255,255,.12); }
+  .ticon.on { background: rgba(255,255,255,.22); box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+  #clock { position: absolute; left: 20px; color: #ffeaf0; font-size: 13px; text-align: center; line-height: 1.35; }
+  #startbtn { position: absolute; right: 18px; color: #ffeaf0; font-size: 15px; font-weight: 700;
+    display: flex; align-items: center; gap: 7px; }
+
+  /* ============ windows ============ */
+  .win { position: absolute; background: #fff; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(110,55,85,.22), 0 2px 8px rgba(110,55,85,.10);
+    border: 1px solid rgba(255,255,255,.65); z-index: 10; }
+  .titlebar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    background: linear-gradient(180deg, #fff, #fdeef3); cursor: grab; user-select: none;
+    border-bottom: 1px solid #f3dbe4; }
+  .titlebar:active { cursor: grabbing; }
+  .titlebar b { font-size: 12.5px; color: #6d4560; flex: 1; white-space: nowrap; overflow: hidden; }
+  .wdot { width: 11px; height: 11px; border-radius: 50%; }
+  .wbody { padding: 14px; font-size: 12.5px; color: #7a5566; }
+
+  /* panel window */
+  #win-panel .wbody { display: flex; padding: 0; height: 470px; }
+  #side { width: 132px; background: #fdf6f2; padding: 14px 10px; display: flex; flex-direction: column; gap: 5px; }
+  .nav { text-align: right; padding: 8px 11px; border-radius: 10px; font-size: 12px;
+    color: #6d5261; cursor: pointer; font-weight: 700; }
   .nav.active, .nav:hover { background: #8a4b6b; color: #fff; }
-  #main { flex: 1; padding: 22px; }
-  h1 { font-size: 22px; color: #4a3040; }
-  .sub { color: #9b7488; font-size: 13px; margin: 4px 0 16px; }
-  .stats { display: flex; gap: 10px; margin-bottom: 18px; }
-  .stat { flex: 1; background: #fff; border-radius: 14px; padding: 12px; text-align: center;
-    box-shadow: 0 3px 12px rgba(120,60,90,.07); }
-  .stat .ic { width: 34px; height: 34px; margin: 0 auto 6px; border-radius: 10px;
-    display: flex; align-items: center; justify-content: center; font-size: 17px; }
-  .stat .lbl { font-size: 10px; letter-spacing: .8px; color: #9b7488; font-weight: 700; }
-  .stat .val { font-size: 21px; font-weight: 800; color: #4a3040; margin: 2px 0 6px; }
-  .bar { height: 5px; border-radius: 99px; background: #f0dfe8; overflow: hidden; }
+  #main { flex: 1; padding: 16px; overflow: auto; }
+  h1 { font-size: 19px; color: #4a3040; }
+  .sub { color: #9b7488; font-size: 11.5px; margin: 3px 0 12px; }
+  .stats { display: flex; gap: 8px; margin-bottom: 12px; }
+  .stat { flex: 1; background: #fff; border-radius: 12px; padding: 9px; text-align: center;
+    box-shadow: 0 3px 12px rgba(120,60,90,.08); border: 1px solid #f6e6ec; }
+  .stat .ic { width: 28px; height: 28px; margin: 0 auto 4px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .stat .lbl { font-size: 8.5px; letter-spacing: .8px; color: #9b7488; font-weight: 800; }
+  .stat .val { font-size: 17px; font-weight: 800; color: #4a3040; margin: 1px 0 4px; }
+  .bar { height: 4px; border-radius: 99px; background: #f0dfe8; overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: 99px; background: #8a4b6b; }
-  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px;
-    box-shadow: 0 3px 12px rgba(120,60,90,.07); }
-  .card h2 { font-size: 15px; color: #4a3040; margin-bottom: 3px; }
-  .card p { font-size: 12px; color: #9b7488; margin-bottom: 10px; }
-  .btn { border: 0; border-radius: 11px; padding: 10px 14px; font-size: 13px; font-weight: 700;
+  .card { background: #fff; border-radius: 13px; padding: 12px; margin-bottom: 10px;
+    box-shadow: 0 3px 12px rgba(120,60,90,.07); border: 1px solid #f6e6ec; }
+  .card h2 { font-size: 13px; color: #4a3040; margin-bottom: 2px; }
+  .card p { font-size: 10.5px; color: #9b7488; margin-bottom: 8px; }
+  .btn { border: 0; border-radius: 10px; padding: 8px 11px; font-size: 11.5px; font-weight: 700;
     cursor: pointer; background: #8a4b6b; color: #fff; transition: transform .08s; }
   .btn:hover { transform: translateY(-1px); background: #6d3a53; }
   .btn.ghost { background: #fff; color: #8a4b6b; border: 1.5px solid #e8cfdc; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .poses .btn { padding: 7px 13px; border-radius: 999px; font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .poses .btn { padding: 6px 10px; border-radius: 999px; font-size: 10.5px; }
   .poses .btn.on { background: #6d3a53; }
-  .slider { width: 100%; accent-color: #8a4b6b; }
+
+  /* chat window */
+  .chatline { margin-bottom: 8px; }
+  .bub { display: inline-block; padding: 7px 11px; border-radius: 13px; max-width: 86%; font-size: 11.5px; }
+  .bub.me { background: #8a4b6b; color: #fff; }
+  .bub.you { background: #f4e3ea; color: #6d4560; }
+
+  /* notes window */
+  .note-line { border-bottom: 1.5px dashed #eccfdf; padding: 7px 2px; font-size: 12px; }
+
+  /* browser window */
+  .urlbar { background: #f4e6ec; border-radius: 999px; padding: 7px 14px; color: #9b7488; font-size: 11px; margin-bottom: 10px; }
+  .result { margin-bottom: 9px; }
+  .result a { color: #7b57c9; font-size: 12px; font-weight: 700; text-decoration: none; }
+  .result p { font-size: 10.5px; color: #9b7488; margin-top: 2px; }
+
+  /* ============ cat layer ============ */
+  #catcanvas { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+  #bubble { position: absolute; z-index: 70; background: #fff; border: 3px solid #8a4b6b; color: #8a4b6b;
+    padding: 7px 15px; border-radius: 15px; font-weight: 700; font-size: 14px;
+    white-space: nowrap; pointer-events: none; transition: opacity .25s;
+    box-shadow: 0 4px 14px rgba(138,75,107,.25); transform: translateX(-50%); }
+  #bubble.hidden { opacity: 0; }
+  .heart { position: absolute; z-index: 70; font-size: 22px; pointer-events: none;
+    animation: floatUp 1.8s ease-out forwards; }
+  @keyframes floatUp { from { opacity: 1; transform: translateY(0) scale(.8); }
+    to { opacity: 0; transform: translateY(-90px) scale(1.25) rotate(12deg); } }
+
+  #hint { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 80;
+    background: rgba(255,255,255,.78); padding: 8px 20px; border-radius: 999px;
+    color: #8a4b6b; font-size: 13px; font-weight: 700; backdrop-filter: blur(6px);
+    box-shadow: 0 4px 14px rgba(120,60,90,.14); white-space: nowrap; }
 </style>
 </head>
 <body>
 <div id="desktop">
   <div id="sun"></div>
-  <div id="hint">✨ محاكاة تفاعلية — اضغط على القطة وجرّب الأزرار</div>
-  <div id="stage">
-    <canvas id="cat" width="360" height="300"></canvas>
-    <div id="bubble" class="hidden"></div>
+  <div class="cloud" style="width:180px;height:52px;left:22%;top:12%"></div>
+  <div class="cloud" style="width:130px;height:42px;left:52%;top:8%"></div>
+  <div class="cloud" style="width:160px;height:46px;left:70%;top:22%"></div>
+
+  <div class="desk-icons">
+    <div class="desk-ic"><div>📁</div>مشاريعي</div>
+    <div class="desk-ic"><div>🗑️</div>سلة المحذوفات</div>
+    <div class="desk-ic"><div>🎵</div>الموسيقى</div>
   </div>
+
+  <div id="hint">✨ محاكاة حية — هجورة حرة بين النوافذ! اضغط عليها وجرّب الأزرار</div>
+
+  <!-- ===== windows ===== -->
+  <div class="win" id="win-browser" style="left:4.5%; top:28%; width:400px; z-index:12;">
+    <div class="titlebar">
+      <span class="wdot" style="background:#ec8294"></span><span class="wdot" style="background:#f0c896"></span><span class="wdot" style="background:#b4aadc"></span>
+      <b>🌐 المتصفح — بحث عن هجورة</b>
+    </div>
+    <div class="wbody">
+      <div class="urlbar">🔍 hagoura.cat — لماذا القطط تحب الجلوس على الشاشة؟</div>
+      <div class="result"><a>قطة صغيرة تمشي على سطح المكتب 🐱</a><p>القطة البني الصغيرة تمشي على شريط المهام وتقفز بين النوافذ...</p></div>
+      <div class="result"><a>10 أسباب لامتلاك قطة سطح مكتب</a><p>المرافقة، اللعب، والخرخرة أثناء العمل...</p></div>
+    </div>
+  </div>
+
+  <div class="win" id="win-chat" style="left:6%; top:56%; width:320px; z-index:11;">
+    <div class="titlebar">
+      <span class="wdot" style="background:#ec8294"></span><span class="wdot" style="background:#f0c896"></span><span class="wdot" style="background:#b4aadc"></span>
+      <b>💬 محادثة مع الأصدقاء</b>
+    </div>
+    <div class="wbody">
+      <div class="chatline"><span class="bub you">شوف القطة بتعمل إيه! 😹</span></div>
+      <div class="chatline" style="text-align:left"><span class="bub me">ماشية على الشريط! 🐾</span></div>
+      <div class="chatline"><span class="bub you">قعدت فوق النافذة 😍</span></div>
+    </div>
+  </div>
+
+  <div class="win" id="win-notes" style="left:41%; top:28%; width:300px; z-index:13;">
+    <div class="titlebar">
+      <span class="wdot" style="background:#ec8294"></span><span class="wdot" style="background:#f0c896"></span><span class="wdot" style="background:#b4aadc"></span>
+      <b>📝 ملاحظاتي</b>
+    </div>
+    <div class="wbody">
+      <div class="note-line">☑ إطعام هجورة</div>
+      <div class="note-line">☑ لعب مع هجورة</div>
+      <div class="note-line">☐ شراء مزيد من البسكويت 🍪</div>
+      <div class="note-line">☐ تحسين سطح المكتب</div>
+    </div>
+  </div>
+
+  <div class="win" id="win-panel" style="right:3.2%; top:26%; width:430px; z-index:14;">
+    <div class="titlebar">
+      <span class="wdot" style="background:#ec8294"></span><span class="wdot" style="background:#f0c896"></span><span class="wdot" style="background:#b4aadc"></span>
+      <b>🐱 لوحة تحكم هجورة</b>
+    </div>
+    <div class="wbody">
+      <div id="side">
+        <div class="nav active">🐱 قطتي</div>
+        <div class="nav">✨ الشخصية</div>
+        <div class="nav">⚙ الإعدادات</div>
+        <div class="nav">♡ حول</div>
+      </div>
+      <div id="main">
+        <h1>أهلاً! أنا هجورة ❤</h1>
+        <div class="sub">رفيقتك على سطح المكتب — حرة بين النوافذ</div>
+        <div class="stats">
+          <div class="stat"><div class="ic" style="background:#fde8d8">🐱</div><div class="lbl">السعادة</div><div class="val">75</div><div class="bar"><i style="width:75%"></i></div></div>
+          <div class="stat"><div class="ic" style="background:#dce8fb">⚡</div><div class="lbl">الطاقة</div><div class="val">80</div><div class="bar"><i style="width:80%"></i></div></div>
+          <div class="stat"><div class="ic" style="background:#fbdce8">💗</div><div class="lbl">المودة</div><div class="val">60</div><div class="bar"><i style="width:60%"></i></div></div>
+        </div>
+        <div class="card">
+          <h2>أوضاع حية</h2><p>اضغط لتشوف هجورة تعمل الحركة</p>
+          <div class="row poses" id="poses"></div>
+        </div>
+        <div class="card">
+          <h2>أوامر سريعة</h2><p>كلّم هجورة دلوقتي</p>
+          <div class="row">
+            <button class="btn" data-act="call">📢 نادِ هجورة</button>
+            <button class="btn" data-act="treat">🍪 أعطِها بسكويتة</button>
+            <button class="btn" data-act="play">🎮 العبوا معًا</button>
+            <button class="btn" data-act="pet">🖐 الحِسْها</button>
+            <button class="btn ghost" data-act="sleep">🌙 نَمْ</button>
+            <button class="btn ghost" data-act="wake">☀️ استيقظي</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>النافذة</h2><p>كيف تظهر هجورة على سطح المكتب</p>
+          <div class="row">
+            <button class="btn ghost" data-act="pause">⏸ إيقاف مؤقت</button>
+            <button class="btn ghost" data-act="hide">🙈 إخفاء</button>
+            <button class="btn ghost" data-act="scale">🔍 الحجم: <span id="scaleVal">100%</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== cat layer ===== -->
+  <canvas id="catcanvas"></canvas>
+  <div id="bubble" class="hidden"></div>
+
+  <!-- ===== taskbar ===== -->
   <div id="taskbar">
-    <div class="ticon" style="background:#8a4b6b"></div>
-    <div class="ticon" style="background:#ec8294"></div>
-    <div class="ticon" style="background:#f0c896"></div>
-    <div class="ticon" style="background:#b4aadc"></div>
-    <div id="clock">9:41 AM</div>
+    <div class="ticon on">🌐</div>
+    <div class="ticon">💬</div>
+    <div class="ticon">📝</div>
+    <div class="ticon">🐱</div>
+    <div class="ticon">🎵</div>
+    <div id="startbtn">🪟 ابدأ</div>
+    <div id="clock">9:41 ص<br/>2026/12/13</div>
   </div>
 </div>
-<div id="panel">
-  <div id="side">
-    <div class="logo"><div class="logo-badge">🐱</div><div><b>Desktop Cat</b><br/><small>بيت هجورة</small></div></div>
-    <div class="nav active">🐱 My Cat</div>
-    <div class="nav">✨ Personality</div>
-    <div class="nav">⚙ Settings</div>
-    <div class="nav">♡ About</div>
-  </div>
-  <div id="main">
-    <h1>أهلاً! أنا هجورة ❤</h1>
-    <div class="sub">Your desktop companion is up and about.</div>
-    <div class="stats">
-      <div class="stat"><div class="ic" style="background:#fde8d8">🐱</div><div class="lbl">HAPPINESS</div><div class="val">75</div><div class="bar"><i style="width:75%"></i></div></div>
-      <div class="stat"><div class="ic" style="background:#dce8fb">⚡</div><div class="lbl">ENERGY</div><div class="val">80</div><div class="bar"><i style="width:80%"></i></div></div>
-      <div class="stat"><div class="ic" style="background:#fbdce8">💗</div><div class="lbl">AFFECTION</div><div class="val">60</div><div class="bar"><i style="width:60%"></i></div></div>
-    </div>
-    <div class="card">
-      <h2>Live preview</h2><p>Click a pose to preview it</p>
-      <div class="row poses" id="poses"></div>
-    </div>
-    <div class="card">
-      <h2>Quick actions</h2><p>Talk to your cat right now</p>
-      <div class="row">
-        <button class="btn" data-act="call">📢 نادِ هجورة</button>
-        <button class="btn" data-act="treat">🍪 Feed a treat</button>
-        <button class="btn" data-act="play">🎮 Play together</button>
-        <button class="btn" data-act="pet">🖐 Pet the cat</button>
-        <button class="btn ghost" data-act="sleep">🌙 Let it sleep</button>
-        <button class="btn ghost" data-act="wake">☀️ Wake it up</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>Window</h2><p>How the cat shows up on your desktop</p>
-      <div class="row">
-        <button class="btn ghost" data-act="pause">⏸ Pause</button>
-        <button class="btn ghost" data-act="hide">🙈 Hide cat</button>
-        <button class="btn ghost" data-act="scale">🔍 Cat size: <span id="scaleVal">100%</span></button>
-      </div>
-    </div>
-  </div>
-</div>
+
 <script>
 const SHEETS = __SHEETS__;
 const ORDER = __ORDER__;
-const canvas = document.getElementById('cat');
+const canvas = document.getElementById('catcanvas');
 const ctx = canvas.getContext('2d');
-const bubble = document.getElementById('bubble');
-const stage = document.getElementById('stage');
-const LINES = ['mrrp~', 'purr~ ❤', 'wheee!', 'nyaa~', 'zzz...', 'play with me!', '❤', 'hello~', 'that feels nice~', 'yaaawn~'];
+const bubbleEl = document.getElementById('bubble');
+const desktop = document.getElementById('desktop');
+const LINES = ['مياو~', 'خرخر~ ❤', 'يلّا نلعب!', 'نياا~', 'zzz...', 'العب معايا!', '❤', 'أهلاً~', 'ده حلو أوي~', 'بالت بالت~', 'بشوفك! 👀', 'بحبك! ❤'];
 
 const imgCache = {};
 for (const k of ORDER) { const im = new Image(); im.src = SHEETS[k].src; imgCache[k] = im; }
 
-let anim = 'idle', frame = 0, acc = 0, last = performance.now();
-let scale = 1, hidden = false, paused = false, facing = 1, catX = 0, walkTarget = null;
+const TASKBAR_H = 56;
+const BASE_DH = 148;               // cat display height (feet-on-surface)
+let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-function play(name) {
+function resizeCanvas() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+  canvas.style.width = innerWidth + 'px';
+  canvas.style.height = innerHeight + 'px';
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ================= cat model =================
+const cat = {
+  x: innerWidth * 0.42, y: innerHeight - TASKBAR_H,
+  vx: 0, vy: 0, facing: 1,
+  anim: 'idle', frame: 0, acc: 0,
+  on: true, platform: null,          // platform object currently under the feet
+  targetX: null, speed: 82,
+  behaveIn: 2.2,                     // seconds until next ambient decision
+  poseHold: 0,                       // keep user-chosen pose for a while
+  scale: 1, hidden: false, paused: false,
+  rect: { x: 0, y: 0, w: 0, h: 0 },  // last drawn rect (viewport coords)
+};
+
+function floorY() { return innerHeight - TASKBAR_H + 16; }
+
+function platforms() {
+  const out = [{ x1: 10, x2: innerWidth - 10, y: floorY(), el: null }];
+  document.querySelectorAll('.win').forEach((w) => {
+    const r = w.getBoundingClientRect();
+    out.push({ x1: r.left + 6, x2: r.right - 6, y: r.top, el: w });
+  });
+  return out;
+}
+function platformUnder(x, y) {
+  let best = null;
+  for (const p of platforms()) {
+    if (x >= p.x1 && x <= p.x2 && p.y <= y + 6) {
+      if (!best || p.y > best.y) best = p;
+    }
+  }
+  return best;
+}
+
+function play(name, hold = 0) {
   if (!SHEETS[name]) return;
-  anim = name; frame = 0; acc = 0;
-  document.querySelectorAll('#poses .btn').forEach(b => b.classList.toggle('on', b.dataset.anim === name));
+  cat.anim = name; cat.frame = 0; cat.acc = 0;
+  cat.poseHold = hold;
+  document.querySelectorAll('#poses .btn').forEach((b) => b.classList.toggle('on', b.dataset.anim === name));
 }
+
 function showBubble(text) {
-  bubble.textContent = text;
-  bubble.classList.remove('hidden');
-  clearTimeout(bubble._t);
-  bubble._t = setTimeout(() => bubble.classList.add('hidden'), 2600);
+  bubbleEl.textContent = text;
+  bubbleEl.classList.remove('hidden');
+  clearTimeout(bubbleEl._t);
+  bubbleEl._t = setTimeout(() => bubbleEl.classList.add('hidden'), 2600);
 }
+
 function hearts(n) {
   for (let i = 0; i < n; i++) {
     const h = document.createElement('div');
-    h.className = 'heart'; h.textContent = ['❤','💕','♥','🩷'][i % 4];
-    h.style.left = (canvas.offsetLeft + 90 + Math.random() * 180) + 'px';
-    h.style.top = (canvas.offsetTop + 40 + Math.random() * 60) + 'px';
+    h.className = 'heart';
+    h.textContent = ['❤', '💕', '♥', '🩷'][i % 4];
+    h.style.left = (cat.x - 60 + Math.random() * 120) + 'px';
+    h.style.top = (cat.rect.y + Math.random() * 50) + 'px';
     h.style.animationDelay = (i * 0.1) + 's';
-    stage.appendChild(h);
+    desktop.appendChild(h);
     setTimeout(() => h.remove(), 2200);
   }
 }
 
+// ================= ambient behaviour =================
+function decide() {
+  const r = Math.random();
+  const here = platformUnder(cat.x, cat.y) || platforms()[0];
+
+  if (r < 0.34) {                                  // stroll on current platform
+    cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
+    cat.speed = 70 + Math.random() * 35;
+    play('walk');
+  } else if (r < 0.5) {                            // run somewhere
+    cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
+    cat.speed = 195;
+    play('run');
+  } else if (r < 0.66) {                           // jump to another platform (window!)
+    const ps = platforms().filter((p) => p !== here);
+    if (ps.length) {
+      const p = ps[Math.floor(Math.random() * ps.length)];
+      const tx = (p.x1 + p.x2) / 2 + (Math.random() * 80 - 40);
+      const dy = Math.max(30, cat.y - p.y + 40);
+      cat.vy = -Math.sqrt(2 * 2100 * dy);
+      cat.vx = (tx - cat.x) * 1.15;
+      cat.on = false;
+      cat.targetX = Math.min(Math.max(tx, p.x1 + 30), p.x2 - 30);
+      play('jump');
+    }
+  } else if (r < 0.76) {                           // sit & look around
+    play('sit'); cat.targetX = null;
+  } else if (r < 0.84) {                           // nap right here
+    play('sleep'); cat.targetX = null;
+  } else if (r < 0.92) {                           // groom
+    play('groom'); cat.targetX = null;
+  } else {                                         // stretch / knead
+    play(Math.random() < 0.5 ? 'stretch' : 'knead'); cat.targetX = null;
+  }
+}
+
+// ================= physics & draw =================
+const G = 2100;
+let last = performance.now();
+
 function tick(now) {
-  const dt = (now - last) / 1000; last = now;
-  if (!paused && !hidden) {
-    const s = SHEETS[anim];
-    acc += dt;
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  if (!cat.paused && !cat.hidden) {
+    // pose override hold
+    if (cat.poseHold > 0) {
+      cat.poseHold -= dt;
+      cat.targetX = null;
+    } else {
+      cat.behaveIn -= dt;
+      const moving = cat.targetX !== null;
+      if (moving) {
+        const dir = Math.sign(cat.targetX - cat.x);
+        if (Math.abs(cat.targetX - cat.x) > 5) {
+          cat.x += dir * cat.speed * dt;
+          cat.facing = dir || cat.facing;
+          if (cat.on && (cat.anim !== 'run' || cat.speed < 150)) play('walk');
+          if (cat.on && cat.speed > 150) play('run');
+        } else {
+          cat.targetX = null; cat.behaveIn = 0.6 + Math.random() * 1.6;
+        }
+      } else if (cat.behaveIn <= 0) {
+        cat.behaveIn = 3 + Math.random() * 3.5;
+        decide();
+      }
+    }
+
+    // gravity
+    if (!cat.on) {
+      cat.vy += G * dt;
+      cat.x += cat.vx * dt;
+      cat.y += cat.vy * dt;
+      cat.vx *= (1 - dt * 1.2);
+      if (cat.vy > 0 && (cat.anim === 'jump' || cat.anim === 'idle')) play('fall');
+
+      const prevY = cat.y - cat.vy * dt;
+      const p = platformUnder(cat.x, cat.y);
+      if (p && cat.vy > 0 && prevY <= p.y + 8 && cat.y >= p.y - 2) {
+        cat.y = p.y; cat.vy = 0; cat.vx = 0; cat.on = true; cat.platform = p;
+        if (cat.targetX === null) cat.behaveIn = 0.4 + Math.random() * 1.2;
+        play(cat.targetX !== null ? (cat.speed > 150 ? 'run' : 'walk') : 'idle');
+      }
+      // clamp inside viewport
+      if (cat.y > floorY() + 4) { cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; }
+      if (cat.x < 20) { cat.x = 20; cat.vx = Math.abs(cat.vx) * 0.4; }
+      if (cat.x > innerWidth - 20) { cat.x = innerWidth - 20; cat.vx = -Math.abs(cat.vx) * 0.4; }
+    } else {
+      // glued to platform (rides dragged windows!)
+      const p = cat.platform && cat.platform.el ? platforms().find((q) => q.el === cat.platform.el) : platformUnder(cat.x, cat.y - 4);
+      if (p) {
+        cat.platform = p;
+        cat.y = p.y;
+        // walk off the edge -> fall naturally
+        if (cat.x < p.x1 - 2 || cat.x > p.x2 + 2) { cat.on = false; cat.vy = 30; cat.targetX = null; }
+      } else {
+        cat.on = false; cat.vy = 10;
+      }
+      if (cat.x < 20) { cat.x = 20; cat.targetX = null; }
+      if (cat.x > innerWidth - 20) { cat.x = innerWidth - 20; cat.targetX = null; }
+    }
+
+    // animation frames
+    const s = SHEETS[cat.anim] || SHEETS.idle;
+    cat.acc += dt;
     const frameDur = 1 / s.fps;
-    while (acc >= frameDur) {
-      acc -= frameDur;
-      frame++;
-      if (frame >= s.frames) frame = s.loop ? 0 : s.frames - 1;
+    while (cat.acc >= frameDur) {
+      cat.acc -= frameDur;
+      cat.frame++;
+      if (cat.frame >= s.frames) cat.frame = s.loop ? 0 : s.frames - 1;
     }
-    if (anim === 'walk' || anim === 'run' || anim === 'sneak') {
-      const speed = anim === 'run' ? 160 : 70;
-      if (walkTarget === null) walkTarget = Math.random() < .5 ? -220 : 220;
-      catX += (walkTarget > 0 ? 1 : -1) * speed * dt;
-      facing = walkTarget > 0 ? 1 : -1;
-      if (Math.abs(catX) > 260) { walkTarget = -Math.sign(catX) * 220; }
-    } else catX *= 0.9;
   }
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!hidden) {
-    const s = SHEETS[anim];
-    const im = imgCache[anim];
-    if (im.complete) {
-      const fw = s.fw, fh = s.fh;
-      const dw = fw * 1.35 * scale, dh = fh * 1.35 * scale;
+
+  // draw
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  if (!cat.hidden) {
+    const s = SHEETS[cat.anim] || SHEETS.idle;
+    const im = imgCache[cat.anim] || imgCache.idle;
+    if (im && im.complete) {
+      const ratio = s.fw / s.fh;
+      const dh = BASE_DH * cat.scale;
+      const dw = dh * ratio;
       ctx.save();
-      ctx.translate(canvas.width / 2 + catX, canvas.height - 10);
-      ctx.scale(facing, 1);
-      ctx.drawImage(im, frame * fw, 0, fw, fh, -dw / 2, -dh, dw, dh);
+      ctx.translate(cat.x, cat.y);
+      ctx.scale(cat.facing, 1);
+      ctx.drawImage(im, cat.frame * s.fw, 0, s.fw, s.fh, -dw / 2, -dh, dw, dh);
       ctx.restore();
+      cat.rect = { x: cat.x - dw / 2, y: cat.y - dh, w: dw, h: dh };
     }
   }
+
+  // bubble follows the cat
+  if (!bubbleEl.classList.contains('hidden')) {
+    bubbleEl.style.left = cat.x + 'px';
+    bubbleEl.style.top = (cat.rect.y - 46) + 'px';
+  }
+
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 
+// ================= interaction =================
+function overCat(p) {
+  const r = cat.rect;
+  return p.x >= r.x - 16 && p.x <= r.x + r.w + 16 && p.y >= r.y - 16 && p.y <= r.y + r.h + 16;
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const p = { x: e.clientX, y: e.clientY };
+  if (overCat(p)) {
+    e.stopPropagation();
+    play('love', 2.2);
+    showBubble(LINES[Math.floor(Math.random() * LINES.length)]);
+    hearts(5);
+  }
+}, true);
+
 // pose buttons
 const poses = document.getElementById('poses');
-ORDER.filter(n => ['idle','walk','run','sit','sleep','play','love','surprise','petting','sad','stretch','eat','groom','jump','pounce','angry'].includes(n)).forEach(n => {
+ORDER.filter((n) => ['idle', 'walk', 'run', 'sit', 'sleep', 'play', 'love', 'surprise', 'petting', 'sad', 'stretch', 'eat', 'groom', 'jump', 'pounce', 'angry'].includes(n)).forEach((n) => {
   const b = document.createElement('button');
-  b.className = 'btn ghost'; b.textContent = n[0].toUpperCase() + n.slice(1);
+  b.className = 'btn ghost';
+  b.textContent = n[0].toUpperCase() + n.slice(1);
   b.dataset.anim = n;
-  b.onclick = () => { play(n); showBubble(LINES[Math.floor(Math.random() * LINES.length)]); };
+  b.onclick = () => { play(n, 2.8); showBubble(LINES[Math.floor(Math.random() * LINES.length)]); };
   poses.appendChild(b);
 });
 
 // quick actions
-document.querySelectorAll('[data-act]').forEach(btn => {
+document.querySelectorAll('[data-act]').forEach((btn) => {
   btn.onclick = () => {
     const a = btn.dataset.act;
-    if (a === 'call') { play('surprise'); showBubble('yes? I am here~ ❤'); hearts(3); }
-    if (a === 'treat') { play('eat'); showBubble('nyaa~ delicious!'); }
-    if (a === 'play') { play('play'); showBubble('wheee! catch me!'); hearts(4); }
-    if (a === 'pet') { play('petting'); showBubble('purr~ that feels nice~'); hearts(6); }
-    if (a === 'sleep') { play('sleep'); showBubble('zzz...'); }
-    if (a === 'wake') { play('stretch'); showBubble('yaaawn~ good morning!'); }
-    if (a === 'pause') { paused = !paused; btn.textContent = paused ? '▶ Resume' : '⏸ Pause'; }
-    if (a === 'hide') { hidden = !hidden; btn.textContent = hidden ? '🐱 Show cat' : '🙈 Hide cat'; }
+    if (a === 'call') {
+      play('surprise', 2.4);
+      showBubble('نعم؟ أنا هنا! ❤');
+      hearts(3);
+      // cat trots toward the panel window
+      const r = document.getElementById('win-panel').getBoundingClientRect();
+      cat.targetX = r.left + r.width / 2; cat.speed = 175;
+    }
+    if (a === 'treat') { play('eat', 3); showBubble('نيامم~ لذيذة! 🍪'); }
+    if (a === 'play') {
+      play('run');
+      const ps = platforms();
+      const p = ps[Math.floor(Math.random() * ps.length)];
+      cat.targetX = p.x1 + 40 + Math.random() * Math.max(40, (p.x2 - p.x1) - 80);
+      cat.speed = 215;
+      showBubble('يلّا الحقني! 🐾');
+      hearts(4);
+    }
+    if (a === 'pet') {
+      play('petting', 3);
+      showBubble('خرخر~ ده حلو أوي~');
+      hearts(6);
+    }
+    if (a === 'sleep') { play('sleep', 4); showBubble('zzz...'); }
+    if (a === 'wake') { play('stretch', 2); showBubble('صباح الخير! ☀️'); }
+    if (a === 'pause') {
+      cat.paused = !cat.paused;
+      btn.textContent = cat.paused ? '▶ استئناف' : '⏸ إيقاف مؤقت';
+    }
+    if (a === 'hide') {
+      cat.hidden = !cat.hidden;
+      btn.textContent = cat.hidden ? '🐱 إظهار' : '🙈 إخفاء';
+    }
     if (a === 'scale') {
-      scale = scale >= 1.6 ? 0.7 : scale + 0.3;
-      document.getElementById('scaleVal').textContent = Math.round(scale * 100) + '%';
+      cat.scale = cat.scale >= 1.5 ? 0.7 : cat.scale + 0.4;
+      document.getElementById('scaleVal').textContent = Math.round(cat.scale * 100) + '%';
     }
   };
 });
 
-// click the cat
-stage.onclick = () => {
-  play('love'); showBubble(LINES[Math.floor(Math.random() * LINES.length)]); hearts(5);
-};
+// ================= draggable windows =================
+let drag = null;
+document.querySelectorAll('.titlebar').forEach((tb) => {
+  tb.addEventListener('pointerdown', (e) => {
+    const win = tb.closest('.win');
+    const r = win.getBoundingClientRect();
+    drag = { win, dx: e.clientX - r.left, dy: e.clientY - r.top, el: win };
+    win.style.zIndex = 30;
+    tb.setPointerCapture(e.pointerId);
+  });
+  tb.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const nx = Math.max(4, Math.min(innerWidth - 80, e.clientX - drag.dx));
+    const ny = Math.max(4, Math.min(innerHeight - TASKBAR_H - 8, e.clientY - drag.dy));
+    drag.win.style.left = nx + 'px';
+    drag.win.style.right = 'auto';
+    drag.win.style.top = ny + 'px';
+  });
+  tb.addEventListener('pointerup', () => { drag = null; });
+  tb.addEventListener('pointercancel', () => { drag = null; });
+});
 
-// ambient auto-behavior
-setInterval(() => {
-  if (paused || hidden) return;
-  const r = Math.random();
-  if (r < 0.3) play('walk');
-  else if (r < 0.45) play('sleep');
-  else if (r < 0.6) play('play');
-  else if (r < 0.72) play('groom');
-  else if (r < 0.85) play('sit');
-  else play('idle');
-  if (Math.random() < 0.4) showBubble(LINES[Math.floor(Math.random() * LINES.length)]);
-}, 7000);
+// ================= demo hooks (used by screenshot script) =================
+window.__demo = function (opts) {
+  opts = opts || {};
+  if (opts.anim) play(opts.anim, opts.hold || 3.2);
+  if (typeof opts.x === 'number') cat.x = opts.x;
+  if (typeof opts.y === 'number') {
+    cat.y = opts.y; cat.vy = 0; cat.vx = 0; cat.on = true;
+    cat.platform = platformUnder(cat.x, cat.y - 4) || platforms()[0];
+    cat.targetX = null;
+  }
+  if (opts.targetX) { cat.targetX = opts.targetX; cat.speed = opts.speed || 90; }
+  if (opts.bubble) showBubble(opts.bubble);
+  if (opts.hearts) hearts(opts.hearts);
+};
+window.__demoOn = function (winId, opts) {
+  opts = opts || {};
+  const r = document.getElementById(winId).getBoundingClientRect();
+  window.__demo(Object.assign({}, opts, {
+    x: (opts && opts.x) || (r.left + r.width / 2),
+    y: r.top,
+  }));
+};
+window.__ready = true;
 </script>
 </body>
 </html>"""

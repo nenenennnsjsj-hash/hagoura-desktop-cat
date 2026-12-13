@@ -12,7 +12,10 @@ export interface MoverState {
 export const WALK_SPEED = 46; // px/s
 export const RUN_SPEED = 132;
 export const FOLLOW_SPEED = 88;
+export const FALL_SPEED = 420; // px/s while descending to the floor line
 export const ARRIVE_EPSILON = 6;
+/** Y offset of the desktop "floor line" above the bottom edge of the bounds. */
+export const FLOOR_OFFSET = 42;
 
 /**
  * 2-D movement with soft acceleration toward a target, wall bouncing and
@@ -42,12 +45,27 @@ export class Mover {
     this.state.target = p;
   }
 
-  /** Pick a random wander target inside bounds. */
+  /**
+   * Pick a random wander target inside bounds. The cat lives ON the desktop
+   * surface (Shimeji-style): targets hug the floor line - the taskbar /
+   * desktop edge - across the full width, instead of floating mid-air.
+   * Dragging and cursor-following can still take the pet anywhere.
+   */
   wanderTarget(rand: () => number): Point {
     const b = this.bounds;
+    const y = b.y + b.height - FLOOR_OFFSET - rand() * 14;
     return {
       x: b.x + 24 + rand() * (b.width - 48),
-      y: b.y + 24 + rand() * (b.height - 48),
+      y: Math.min(b.y + b.height - 24, Math.max(b.y + 24, y)),
+    };
+  }
+
+  /** Floor line point below (or near) the given x - used when falling. */
+  floorPoint(x: number): Point {
+    const b = this.bounds;
+    return {
+      x: Math.min(b.x + b.width - 30, Math.max(b.x + 30, x)),
+      y: b.y + b.height - FLOOR_OFFSET,
     };
   }
 

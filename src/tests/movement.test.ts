@@ -63,6 +63,27 @@ describe('mover', () => {
     }
   });
 
+  it('wanderTarget hugs the desktop floor line (on the desktop, not mid-air)', () => {
+    const m = new Mover(bounds);
+    const rng = mulberry32(42);
+    for (let i = 0; i < 100; i++) {
+      const t = m.wanderTarget(rng);
+      // near the bottom edge: the taskbar / desktop edge stroll band
+      expect(t.y).toBeGreaterThan(bounds.height - 80);
+      expect(t.y).toBeLessThanOrEqual(bounds.height - 42);
+      expect(t.x).toBeGreaterThan(20);
+      expect(t.x).toBeLessThan(bounds.width - 20);
+    }
+  });
+
+  it('floorPoint lands on the floor line and clamps x', () => {
+    const m = new Mover(bounds);
+    expect(m.floorPoint(500)).toEqual({ x: 500, y: bounds.height - 42 });
+    expect(m.floorPoint(-10).y).toBe(bounds.height - 42);
+    expect(m.floorPoint(-10).x).toBe(30);
+    expect(m.floorPoint(99999).x).toBe(bounds.width - 30);
+  });
+
   it('moveTo clamps and clears velocity', () => {
     const m = new Mover(bounds);
     m.moveTo({ x: -100, y: 5000 });
