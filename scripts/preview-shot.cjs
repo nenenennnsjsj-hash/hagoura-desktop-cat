@@ -40,6 +40,10 @@ const { writeFileSync } = require('fs');
   await js(`window.__demoOn('win-panel', {anim:'sit', x:1010, bubble:'قعدت فوق النافذة! 😺'}); undefined;`);
   await shoot('17-preview-06-on-windows.png');
 
+  // 07: being carried mid-air between windows (interactive drag)
+  await js(`window.__demo({anim:'drag', x:660, y:330, air:true, bubble:'شيليني! wheee~ 🐾', hearts:3}); undefined;`);
+  await shoot('17-preview-07-carry.png');
+
   console.log('PREVIEW_SHOTS_OK');
   app.exit(0);
 })();

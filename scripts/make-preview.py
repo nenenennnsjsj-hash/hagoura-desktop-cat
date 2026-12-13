@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Generate the self-contained interactive preview of Desktop Cat (هجورة).
 
-The cat roams FREELY on a simulated desktop: it walks on the taskbar, jumps
+The cat roams FREELY on a simulated desktop: she walks on the taskbar, jumps
 onto window title bars and strolls between windows - never trapped in an app.
+Fully interactive: carry her with the mouse and drop her anywhere, stroke her
+to make her purr, double-click to make her jump, drag the windows around.
 Sprites are embedded as WebP data URIs so the page works fully offline.
 """
 import base64, io, json, os
@@ -36,6 +38,18 @@ for name, meta in sorted(manifest['animations'].items()):
 
 total = sum(len(v['src']) for v in sheets.values())
 print('total embedded:', total // 1024, 'KB')
+
+# static fallback cat (idle frame 0) so she is visible even without JS
+imeta = manifest['animations']['idle']
+sheet = Image.open(os.path.join(SPRITES, os.path.basename(imeta['file']))).convert('RGBA')
+fw, fh = imeta['frameWidth'], imeta['frameHeight']
+frame0 = sheet.crop((0, 0, fw, fh))
+h = 300
+frame0 = frame0.resize((int(fw * h / fh), h), Image.LANCZOS)
+buf = io.BytesIO()
+frame0.save(buf, 'WEBP', quality=82, method=6)
+FALLBACK = 'data:image/webp;base64,' + base64.b64encode(buf.getvalue()).decode()
+print('fallback cat:', len(FALLBACK) // 1024, 'KB b64')
 
 HTML = """<!doctype html>
 <html lang="ar" dir="rtl">
@@ -129,6 +143,9 @@ HTML = """<!doctype html>
 
   /* ============ cat layer ============ */
   #catcanvas { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+  #fallbackCat { position: absolute; bottom: 44px; left: 42%; height: 150px; z-index: 55;
+    pointer-events: none; filter: drop-shadow(0 6px 10px rgba(110,55,85,.25)); }
+  .js #fallbackCat { display: none; }
   #bubble { position: absolute; z-index: 70; background: #fff; border: 3px solid #8a4b6b; color: #8a4b6b;
     padding: 7px 15px; border-radius: 15px; font-weight: 700; font-size: 14px;
     white-space: nowrap; pointer-events: none; transition: opacity .25s;
@@ -143,9 +160,11 @@ HTML = """<!doctype html>
     background: rgba(255,255,255,.78); padding: 8px 20px; border-radius: 999px;
     color: #8a4b6b; font-size: 13px; font-weight: 700; backdrop-filter: blur(6px);
     box-shadow: 0 4px 14px rgba(120,60,90,.14); white-space: nowrap; }
+  body.carrying { cursor: grabbing; }
 </style>
 </head>
 <body>
+<script>document.documentElement.classList.add('js');</script>
 <div id="desktop">
   <div id="sun"></div>
   <div class="cloud" style="width:180px;height:52px;left:22%;top:12%"></div>
@@ -158,7 +177,7 @@ HTML = """<!doctype html>
     <div class="desk-ic"><div>🎵</div>الموسيقى</div>
   </div>
 
-  <div id="hint">✨ محاكاة حية — هجورة حرة بين النوافذ! اضغط عليها وجرّب الأزرار</div>
+  <div id="hint">✨ محاكاة حية — اسحب القطة بأيدك وحطها فوق أي نافذة! وارسم عليها تخرخر</div>
 
   <!-- ===== windows ===== -->
   <div class="win" id="win-browser" style="left:4.5%; top:28%; width:400px; z-index:12;">
@@ -239,6 +258,7 @@ HTML = """<!doctype html>
             <button class="btn ghost" data-act="pause">⏸ إيقاف مؤقت</button>
             <button class="btn ghost" data-act="hide">🙈 إخفاء</button>
             <button class="btn ghost" data-act="scale">🔍 الحجم: <span id="scaleVal">100%</span></button>
+            <button class="btn ghost" data-act="sound">🔊 الصوت: مفعّل</button>
           </div>
         </div>
       </div>
@@ -247,6 +267,7 @@ HTML = """<!doctype html>
 
   <!-- ===== cat layer ===== -->
   <canvas id="catcanvas"></canvas>
+  <img id="fallbackCat" src="__FALLBACK__" alt="هجورة واقفة على سطح المكتب"/>
   <div id="bubble" class="hidden"></div>
 
   <!-- ===== taskbar ===== -->
@@ -287,17 +308,45 @@ function resizeCanvas() {
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 
+// ================= tiny offline sounds =================
+let ac = null, soundOn = true;
+function ensureAudio() {
+  if (!soundOn) return null;
+  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(freqs, dur, type, vol) {
+  const a = ensureAudio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type;
+  const t0 = a.currentTime;
+  o.frequency.setValueAtTime(freqs[0], t0);
+  for (let i = 1; i < freqs.length; i++) {
+    o.frequency.exponentialRampToValueAtTime(Math.max(30, freqs[i]), t0 + dur * i / freqs.length);
+  }
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function meow() { tone([520, 860, 420], 0.38, 'sawtooth', 0.07); }
+function purr() { tone([62, 70, 58, 66], 0.55, 'triangle', 0.11); }
+function chirp() { tone([880, 1320], 0.16, 'square', 0.05); }
+function boing() { tone([300, 700, 380], 0.22, 'triangle', 0.08); }
+function crunch() { tone([220, 140, 260, 150], 0.35, 'square', 0.05); }
+
 // ================= cat model =================
 const cat = {
-  x: innerWidth * 0.42, y: innerHeight - TASKBAR_H,
+  x: innerWidth * 0.42, y: innerHeight - TASKBAR_H + 16,
   vx: 0, vy: 0, facing: 1,
   anim: 'idle', frame: 0, acc: 0,
-  on: true, platform: null,          // platform object currently under the feet
+  on: true, platform: null,
   targetX: null, speed: 82,
-  behaveIn: 2.2,                     // seconds until next ambient decision
-  poseHold: 0,                       // keep user-chosen pose for a while
-  scale: 1, hidden: false, paused: false,
-  rect: { x: 0, y: 0, w: 0, h: 0 },  // last drawn rect (viewport coords)
+  behaveIn: 2.2, poseHold: 0,
+  scale: 1, hidden: false, paused: false, frozen: false,
+  carrying: false,
+  rect: { x: 0, y: 0, w: 0, h: 0 },
 };
 
 function floorY() { return innerHeight - TASKBAR_H + 16; }
@@ -352,15 +401,15 @@ function decide() {
   const r = Math.random();
   const here = platformUnder(cat.x, cat.y) || platforms()[0];
 
-  if (r < 0.34) {                                  // stroll on current platform
+  if (r < 0.34) {
     cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
     cat.speed = 70 + Math.random() * 35;
     play('walk');
-  } else if (r < 0.5) {                            // run somewhere
+  } else if (r < 0.5) {
     cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
     cat.speed = 195;
     play('run');
-  } else if (r < 0.66) {                           // jump to another platform (window!)
+  } else if (r < 0.66) {
     const ps = platforms().filter((p) => p !== here);
     if (ps.length) {
       const p = ps[Math.floor(Math.random() * ps.length)];
@@ -372,13 +421,13 @@ function decide() {
       cat.targetX = Math.min(Math.max(tx, p.x1 + 30), p.x2 - 30);
       play('jump');
     }
-  } else if (r < 0.76) {                           // sit & look around
+  } else if (r < 0.76) {
     play('sit'); cat.targetX = null;
-  } else if (r < 0.84) {                           // nap right here
+  } else if (r < 0.84) {
     play('sleep'); cat.targetX = null;
-  } else if (r < 0.92) {                           // groom
+  } else if (r < 0.92) {
     play('groom'); cat.targetX = null;
-  } else {                                         // stretch / knead
+  } else {
     play(Math.random() < 0.5 ? 'stretch' : 'knead'); cat.targetX = null;
   }
 }
@@ -391,9 +440,10 @@ function tick(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
-  if (!cat.paused && !cat.hidden) {
-    // pose override hold
-    if (cat.poseHold > 0) {
+  if (!cat.paused && !cat.hidden && !cat.frozen) {
+    if (cat.carrying) {
+      cat.targetX = null; cat.vy = 0;
+    } else if (cat.poseHold > 0) {
       cat.poseHold -= dt;
       cat.targetX = null;
     } else {
@@ -404,8 +454,8 @@ function tick(now) {
         if (Math.abs(cat.targetX - cat.x) > 5) {
           cat.x += dir * cat.speed * dt;
           cat.facing = dir || cat.facing;
-          if (cat.on && (cat.anim !== 'run' || cat.speed < 150)) play('walk');
           if (cat.on && cat.speed > 150) play('run');
+          else if (cat.on) play('walk');
         } else {
           cat.targetX = null; cat.behaveIn = 0.6 + Math.random() * 1.6;
         }
@@ -415,13 +465,12 @@ function tick(now) {
       }
     }
 
-    // gravity
-    if (!cat.on) {
+    if (!cat.on && !cat.carrying) {
       cat.vy += G * dt;
       cat.x += cat.vx * dt;
       cat.y += cat.vy * dt;
       cat.vx *= (1 - dt * 1.2);
-      if (cat.vy > 0 && (cat.anim === 'jump' || cat.anim === 'idle')) play('fall');
+      if (cat.vy > 0 && (cat.anim === 'jump' || cat.anim === 'idle' || cat.anim === 'drag')) play('fall');
 
       const prevY = cat.y - cat.vy * dt;
       const p = platformUnder(cat.x, cat.y);
@@ -430,17 +479,14 @@ function tick(now) {
         if (cat.targetX === null) cat.behaveIn = 0.4 + Math.random() * 1.2;
         play(cat.targetX !== null ? (cat.speed > 150 ? 'run' : 'walk') : 'idle');
       }
-      // clamp inside viewport
       if (cat.y > floorY() + 4) { cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; }
       if (cat.x < 20) { cat.x = 20; cat.vx = Math.abs(cat.vx) * 0.4; }
       if (cat.x > innerWidth - 20) { cat.x = innerWidth - 20; cat.vx = -Math.abs(cat.vx) * 0.4; }
-    } else {
-      // glued to platform (rides dragged windows!)
+    } else if (!cat.carrying) {
       const p = cat.platform && cat.platform.el ? platforms().find((q) => q.el === cat.platform.el) : platformUnder(cat.x, cat.y - 4);
       if (p) {
         cat.platform = p;
         cat.y = p.y;
-        // walk off the edge -> fall naturally
         if (cat.x < p.x1 - 2 || cat.x > p.x2 + 2) { cat.on = false; cat.vy = 30; cat.targetX = null; }
       } else {
         cat.on = false; cat.vy = 10;
@@ -449,7 +495,16 @@ function tick(now) {
       if (cat.x > innerWidth - 20) { cat.x = innerWidth - 20; cat.targetX = null; }
     }
 
-    // animation frames
+    const s = SHEETS[cat.anim] || SHEETS.idle;
+    cat.acc += dt;
+    const frameDur = 1 / s.fps;
+    while (cat.acc >= frameDur) {
+      cat.acc -= frameDur;
+      cat.frame++;
+      if (cat.frame >= s.frames) cat.frame = s.loop ? 0 : s.frames - 1;
+    }
+  } else if (!cat.paused && !cat.hidden) {
+    // frozen (screenshot mode) - keep animating frames only
     const s = SHEETS[cat.anim] || SHEETS.idle;
     cat.acc += dt;
     const frameDur = 1 / s.fps;
@@ -460,7 +515,6 @@ function tick(now) {
     }
   }
 
-  // draw
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (!cat.hidden) {
@@ -479,7 +533,6 @@ function tick(now) {
     }
   }
 
-  // bubble follows the cat
   if (!bubbleEl.classList.contains('hidden')) {
     bubbleEl.style.left = cat.x + 'px';
     bubbleEl.style.top = (cat.rect.y - 46) + 'px';
@@ -495,13 +548,84 @@ function overCat(p) {
   return p.x >= r.x - 16 && p.x <= r.x + r.w + 16 && p.y >= r.y - 16 && p.y <= r.y + r.h + 16;
 }
 
+let press = null, strokeTimes = [], lastPurr = 0;
+
 document.addEventListener('pointerdown', (e) => {
   const p = { x: e.clientX, y: e.clientY };
   if (overCat(p)) {
     e.stopPropagation();
+    e.preventDefault();
+    press = { sx: p.x, sy: p.y, moved: false };
+    document.body.classList.add('carrying');
+    ensureAudio();
+  }
+}, true);
+
+document.addEventListener('pointermove', (e) => {
+  const p = { x: e.clientX, y: e.clientY };
+
+  if (press) {
+    const d = Math.hypot(p.x - press.sx, p.y - press.sy);
+    if (d > 9 && !press.moved) {
+      press.moved = true;
+      cat.carrying = true;
+      cat.on = false;
+      cat.targetX = null;
+      play('drag');
+      showBubble('شيليني! wheee~ 🐾');
+    }
+    if (press.moved) {
+      cat.x = p.x;
+      cat.y = p.y + 10;
+      cat.vy = 0;
+    }
+    return;
+  }
+
+  // stroke petting: quick passes over the cat make her purr
+  if (overCat(p)) {
+    const now = performance.now();
+    strokeTimes.push(now);
+    strokeTimes = strokeTimes.filter((t) => now - t < 700);
+    if (strokeTimes.length >= 4 && now - lastPurr > 1800) {
+      lastPurr = now;
+      strokeTimes = [];
+      play('petting', 1.8);
+      showBubble('خرخر~ ده حلو أوي~ ❤');
+      hearts(3);
+      purr();
+    }
+  }
+}, true);
+
+document.addEventListener('pointerup', (e) => {
+  document.body.classList.remove('carrying');
+  if (!press) return;
+  const p = { x: e.clientX, y: e.clientY };
+  if (press.moved) {
+    // release: gravity takes over, she lands on whatever is below
+    cat.carrying = false;
+    cat.on = false;
+    cat.vy = 80;
+    cat.poseHold = 0;
+  } else if (overCat(p)) {
     play('love', 2.2);
     showBubble(LINES[Math.floor(Math.random() * LINES.length)]);
     hearts(5);
+    meow();
+  }
+  press = null;
+}, true);
+
+document.addEventListener('dblclick', (e) => {
+  const p = { x: e.clientX, y: e.clientY };
+  if (overCat(p)) {
+    e.stopPropagation();
+    play('jump', 1.2);
+    cat.vy = -780;
+    cat.on = false;
+    showBubble('boing! 🎀');
+    boing();
   }
 }, true);
 
@@ -524,11 +648,11 @@ document.querySelectorAll('[data-act]').forEach((btn) => {
       play('surprise', 2.4);
       showBubble('نعم؟ أنا هنا! ❤');
       hearts(3);
-      // cat trots toward the panel window
+      meow();
       const r = document.getElementById('win-panel').getBoundingClientRect();
       cat.targetX = r.left + r.width / 2; cat.speed = 175;
     }
-    if (a === 'treat') { play('eat', 3); showBubble('نيامم~ لذيذة! 🍪'); }
+    if (a === 'treat') { play('eat', 3); showBubble('نيامم~ لذيذة! 🍪'); crunch(); }
     if (a === 'play') {
       play('run');
       const ps = platforms();
@@ -537,14 +661,16 @@ document.querySelectorAll('[data-act]').forEach((btn) => {
       cat.speed = 215;
       showBubble('يلّا الحقني! 🐾');
       hearts(4);
+      chirp();
     }
     if (a === 'pet') {
       play('petting', 3);
       showBubble('خرخر~ ده حلو أوي~');
       hearts(6);
+      purr();
     }
     if (a === 'sleep') { play('sleep', 4); showBubble('zzz...'); }
-    if (a === 'wake') { play('stretch', 2); showBubble('صباح الخير! ☀️'); }
+    if (a === 'wake') { play('stretch', 2); showBubble('صباح الخير! ☀️'); meow(); }
     if (a === 'pause') {
       cat.paused = !cat.paused;
       btn.textContent = cat.paused ? '▶ استئناف' : '⏸ إيقاف مؤقت';
@@ -557,6 +683,11 @@ document.querySelectorAll('[data-act]').forEach((btn) => {
       cat.scale = cat.scale >= 1.5 ? 0.7 : cat.scale + 0.4;
       document.getElementById('scaleVal').textContent = Math.round(cat.scale * 100) + '%';
     }
+    if (a === 'sound') {
+      soundOn = !soundOn;
+      btn.textContent = soundOn ? '🔊 الصوت: مفعّل' : '🔇 الصوت: مكتوم';
+      if (soundOn) meow();
+    }
   };
 });
 
@@ -566,7 +697,7 @@ document.querySelectorAll('.titlebar').forEach((tb) => {
   tb.addEventListener('pointerdown', (e) => {
     const win = tb.closest('.win');
     const r = win.getBoundingClientRect();
-    drag = { win, dx: e.clientX - r.left, dy: e.clientY - r.top, el: win };
+    drag = { win, dx: e.clientX - r.left, dy: e.clientY - r.top };
     win.style.zIndex = 30;
     tb.setPointerCapture(e.pointerId);
   });
@@ -588,10 +719,12 @@ window.__demo = function (opts) {
   if (opts.anim) play(opts.anim, opts.hold || 3.2);
   if (typeof opts.x === 'number') cat.x = opts.x;
   if (typeof opts.y === 'number') {
-    cat.y = opts.y; cat.vy = 0; cat.vx = 0; cat.on = true;
-    cat.platform = platformUnder(cat.x, cat.y - 4) || platforms()[0];
+    cat.y = opts.y; cat.vy = 0; cat.vx = 0; cat.on = !opts.air;
+    cat.platform = opts.air ? null : (platformUnder(cat.x, cat.y - 4) || platforms()[0]);
     cat.targetX = null;
   }
+  cat.frozen = !!opts.air;
+  cat.carrying = false;
   if (opts.targetX) { cat.targetX = opts.targetX; cat.speed = opts.speed || 90; }
   if (opts.bubble) showBubble(opts.bubble);
   if (opts.hearts) hearts(opts.hearts);
@@ -610,6 +743,8 @@ window.__ready = true;
 </html>"""
 
 order = list(sheets.keys())
-html = HTML.replace('__SHEETS__', json.dumps(sheets)).replace('__ORDER__', json.dumps(order))
+html = (HTML.replace('__SHEETS__', json.dumps(sheets))
+            .replace('__ORDER__', json.dumps(order))
+            .replace('__FALLBACK__', FALLBACK))
 open(OUT, 'w').write(html)
 print('saved', OUT, os.path.getsize(OUT) // 1024, 'KB')

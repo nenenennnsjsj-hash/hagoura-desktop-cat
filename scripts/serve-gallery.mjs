@@ -1,4 +1,4 @@
-// Tiny gallery server: serves the self-contained Hagoura gallery page + images.
+// Tiny server: interactive Hagoura preview (root) + gallery + screenshots.
 // Usage: node scripts/serve-gallery.mjs [port]  (default 8085)
 import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
@@ -23,32 +23,28 @@ const MIME = {
 
 const SAFE = /^[A-Za-z0-9._-]+$/;
 
-createServer((req, res) => {
-  const url = (req.url ?? '/').split('?')[0];
-  if (url === '/' || url === '/index.html' || url === '/gallery') {
-    if (!existsSync(GALLERY)) {
-      res.writeHead(404);
-      res.end('gallery not built');
-      return;
-    }
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-cache',
-    });
-    res.end(readFileSync(GALLERY));
+function sendHtml(res, file) {
+  if (!existsSync(file)) {
+    res.writeHead(404);
+    res.end('not built');
     return;
   }
-  if (url === '/play' || url === '/preview') {
-    if (!existsSync(PREVIEW)) {
-      res.writeHead(404);
-      res.end('preview not built');
-      return;
-    }
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-cache',
-    });
-    res.end(readFileSync(PREVIEW));
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+  });
+  res.end(readFileSync(file));
+}
+
+createServer((req, res) => {
+  const url = (req.url ?? '/').split('?')[0];
+  // the interactive desktop preview is the main experience
+  if (url === '/' || url === '/index.html' || url === '/play' || url === '/preview') {
+    sendHtml(res, PREVIEW);
+    return;
+  }
+  if (url === '/gallery' || url === '/shots') {
+    sendHtml(res, GALLERY);
     return;
   }
   if (url.startsWith('/img/')) {
@@ -73,5 +69,5 @@ createServer((req, res) => {
   res.writeHead(404);
   res.end('not found');
 }).listen(port, '0.0.0.0', () => {
-  console.log(`hagoura gallery on http://0.0.0.0:${port}`);
+  console.log(`hagoura preview+gallery on http://0.0.0.0:${port}`);
 });
