@@ -54,7 +54,7 @@ HTML = """<!doctype html>
   #clock { position: absolute; right: 18px; color: #ffeaf0; font-size: 13px; }
   #stage { position: absolute; inset: 0 0 52px 0; cursor: pointer; }
   canvas { position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%); }
-  #bubble { position: absolute; background: #fff; border: 3px solid #8a4b6b; color: #8a4b6b;
+  #bubble { position: absolute; left: 50%; top: 30%; background: #fff; border: 3px solid #8a4b6b; color: #8a4b6b;
     padding: 8px 16px; border-radius: 16px; font-weight: 600; font-size: 15px;
     transform: translateX(-50%); white-space: nowrap; pointer-events: none;
     transition: opacity .25s; box-shadow: 0 4px 14px rgba(138,75,107,.25); }
