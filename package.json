@@ -1,7 +1,7 @@
 {
   "name": "desktop-cat",
   "productName": "Desktop Cat",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "An animated desktop cat companion that lives on your screen",
   "author": "Desktop Cat Team",
   "license": "MIT",
@@ -21,7 +21,8 @@
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && node scripts/patch-nsis-portable.mjs && electron-builder --win nsis",
     "dist:linux": "npm run build && electron-builder --linux AppImage",
-    "assets": "python3 tools/asset_pipeline.py"
+    "assets": "python3 tools/asset_pipeline.py",
+    "qa": "npm run build && xvfb-run -a -s \"-screen 0 1400x820x24\" electron . --qa-test --disable-dev-shm-usage"
   },
   "dependencies": {
     "electron-store": "^8.2.0",

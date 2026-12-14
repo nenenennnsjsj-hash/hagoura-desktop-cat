@@ -9,10 +9,12 @@ import { createPetWindow, getPetWindow, persistPetPosition } from './windows/pet
 import { createPanelWindow, getPanelWindow } from './windows/controlPanel';
 import { createTray, destroyTray } from './tray';
 import { clampToNearestDisplay } from './system/displays';
+import { runQaTest } from './qa-test';
 import { setAutostart } from './system/autostart';
 
 const SMOKE = process.argv.includes('--smoke-test');
 const SHOTS = process.argv.includes('--screenshot');
+const QA = process.argv.includes('--qa-test');
 
 // custom scheme privileges must be registered before app ready
 protocol.registerSchemesAsPrivileged([
@@ -90,6 +92,11 @@ async function main(): Promise<void> {
 
   if (SMOKE) {
     void runSmokeTest(settings);
+  } else if (QA) {
+    void runQaTest(settings).catch((err) => {
+      console.error('QA_FAIL', err);
+      app.exit(1);
+    });
   } else if (SHOTS) {
     void runScreenshotMode().catch((err) => {
       console.error('SHOTS_FAIL', err);

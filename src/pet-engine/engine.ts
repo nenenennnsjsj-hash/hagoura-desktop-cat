@@ -4,7 +4,7 @@ import { lineFor } from '../shared/messages';
 import { StateMachine } from './state-machine';
 import { decideNext, type BehaviorContext } from './behavior';
 import { driftStats } from './stats';
-import { Mover, WALK_SPEED, RUN_SPEED, FOLLOW_SPEED, FALL_SPEED } from './movement';
+import { FLOOR_OFFSET, Mover, WALK_SPEED, RUN_SPEED, FOLLOW_SPEED, FALL_SPEED } from './movement';
 
 /** Animation clip used for each engine state (flavours keep repetition low). */
 const STATE_ANIMATIONS: Record<PetStateName, readonly string[]> = {
@@ -66,7 +66,8 @@ export class PetEngine {
   constructor(rng: Rng, bounds: { x: number; y: number; width: number; height: number }, events: EngineEvents = {}) {
     this.rng = rng;
     this.machine = new StateMachine(rng);
-    this.mover = new Mover(bounds);
+    // spawn on the desktop floor line (Shimeji-style), not mid-air at bounds center
+    this.mover = new Mover(bounds, { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - FLOOR_OFFSET });
     this.events = events;
     this.traitsCtx = {
       traits: {
@@ -169,7 +170,7 @@ export class PetEngine {
 
   /** Main per-frame update. */
   tick(input: TickInput): void {
-    const { dtMs, pointer, pointerOnCat, paused } = input;
+    const { dtMs, pointer, paused } = input;
     if (paused || dtMs <= 0) return;
 
     const state = this.machine.state;
@@ -194,7 +195,7 @@ export class PetEngine {
 
     // state duration → next decision
     const done = this.machine.tick(dtMs);
-    if (done && state !== 'DRAGGED' && !pointerOnCat) {
+    if (done && state !== 'DRAGGED' && state !== 'BEING_PETTED') {
       const next = decideNext(this.machine, this.traitsCtx, this.rng);
       if (!this.machine.go(next.state, next.durationMs)) {
         this.machine.force('IDLE');

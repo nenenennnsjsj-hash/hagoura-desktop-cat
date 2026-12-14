@@ -57,9 +57,12 @@ export class InputController {
     return { x: e.clientX, y: e.clientY };
   }
 
+  private pressed = false;
+
   private onDown = (e: PointerEvent): void => {
     const p = this.point(e);
     const onCat = this.deps.scene.isOverCat(p);
+    this.pressed = true;
     this.tracker.sample({ point: p, buttonDown: true, onCat });
   };
 
@@ -73,12 +76,13 @@ export class InputController {
       void this.deps.api.reportHover(onCat);
     }
 
-    const events = this.tracker.sample({ point: p, buttonDown: e.buttons > 0, onCat });
+    const events = this.tracker.sample({ point: p, buttonDown: this.pressed || e.buttons > 0, onCat });
     for (const ev of events) this.dispatch(ev, p);
   };
 
   private onUp = (e: PointerEvent): void => {
     const p = this.point(e);
+    this.pressed = false;
     const events = this.tracker.sample({
       point: p,
       buttonDown: false,

@@ -75,7 +75,7 @@ async function bootstrap(): Promise<void> {
           const tx = p.x - window.innerWidth / 2;
           const ty = p.y - window.innerHeight * 0.92;
           // skip IPC entirely while the cat is standing still
-          if (Math.abs(tx - lastWinX) > 0.5 || Math.abs(ty - lastWinY) > 0.5) {
+          if (Number.isNaN(lastWinX) || Math.abs(tx - lastWinX) > 0.5 || Math.abs(ty - lastWinY) > 0.5) {
             lastWinX = tx;
             lastWinY = ty;
             void api.moveWindowTo(tx, ty).catch(() => undefined);
