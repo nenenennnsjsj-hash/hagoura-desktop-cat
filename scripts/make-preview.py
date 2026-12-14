@@ -97,7 +97,7 @@ HTML = """<!doctype html>
   .wbody { padding: 14px; font-size: 12.5px; color: #7a5566; }
 
   /* panel window */
-  #win-panel .wbody { display: flex; padding: 0; height: 560px; }
+  #win-panel .wbody { display: flex; padding: 0; height: 590px; }
   #side { width: 132px; background: #fdf6f2; padding: 14px 10px; display: flex; flex-direction: column; gap: 5px; }
   .nav { text-align: right; padding: 8px 11px; border-radius: 10px; font-size: 12px;
     color: #6d5261; cursor: pointer; font-weight: 700; }
@@ -151,6 +151,11 @@ HTML = """<!doctype html>
     padding: 7px 15px; border-radius: 15px; font-weight: 700; font-size: 14px;
     white-space: nowrap; pointer-events: none; transition: opacity .25s;
     box-shadow: 0 4px 14px rgba(138,75,107,.25); transform: translateX(-50%); }
+  @keyframes bubblePop {
+    0% { transform: translateX(-50%) scale(.45) translateY(8px); opacity: 0; }
+    55% { transform: translateX(-50%) scale(1.1) translateY(-3px); opacity: 1; }
+    100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; } }
+  #bubble.pop { animation: bubblePop .3s cubic-bezier(.22,1.3,.42,1); }
   #bubble.hidden { opacity: 0; }
   .heart { position: absolute; z-index: 70; font-size: 22px; pointer-events: none;
     animation: floatUp 1.8s ease-out forwards; }
@@ -218,7 +223,7 @@ HTML = """<!doctype html>
     </div>
   </div>
 
-  <div class="win" id="win-panel" style="right:3.2%; top:20%; width:430px; z-index:14;">
+  <div class="win" id="win-panel" style="right:3.2%; top:14%; width:430px; z-index:14;">
     <div class="titlebar">
       <span class="wdot" style="background:#ec8294"></span><span class="wdot" style="background:#f0c896"></span><span class="wdot" style="background:#b4aadc"></span>
       <b>🐱 لوحة تحكم هجورة</b>
@@ -346,8 +351,24 @@ const cat = {
   behaveIn: 2.2, poseHold: 0,
   scale: 1, hidden: false, paused: false, frozen: false,
   carrying: false,
+  sq: 1, sqv: 0, flipX: 1, movePhase: 0, carryT: 0,
+  dust: [],
   rect: { x: 0, y: 0, w: 0, h: 0 },
 };
+
+// landing dust puffs
+function puff(x, y) {
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+    cat.dust.push({
+      x: x + (Math.random() * 30 - 15), y: y - 3,
+      vx: Math.cos(a) * (30 + Math.random() * 55),
+      vy: Math.sin(a) * (18 + Math.random() * 36),
+      r: 2.6 + Math.random() * 4.6, life: 1,
+    });
+  }
+  if (cat.dust.length > 40) cat.dust.splice(0, cat.dust.length - 40);
+}
 const mouse = { x: -1, y: -1, inside: false };
 
 function floorY() { return innerHeight - TASKBAR_H + 16; }
@@ -379,8 +400,9 @@ function surfaceBelow(x, y) {
   return best || { x1: 0, x2: innerWidth, y: floorY(), el: null };
 }
 
-function play(name, hold = 0) {
+function play(name, hold = 0, restart = false) {
   if (!SHEETS[name]) return;
+  if (cat.anim === name && hold === 0 && !restart) return; // continuous states must not reset the cycle
   cat.anim = name; cat.frame = 0; cat.acc = 0;
   cat.poseHold = hold;
   document.querySelectorAll('#poses .btn').forEach((b) => b.classList.toggle('on', b.dataset.anim === name));
@@ -389,6 +411,9 @@ function play(name, hold = 0) {
 function showBubble(text) {
   bubbleEl.textContent = text;
   bubbleEl.classList.remove('hidden');
+  bubbleEl.classList.remove('pop');
+  void bubbleEl.offsetWidth; // restart the pop animation
+  bubbleEl.classList.add('pop');
   clearTimeout(bubbleEl._t);
   bubbleEl._t = setTimeout(() => bubbleEl.classList.add('hidden'), 2600);
 }
@@ -425,7 +450,7 @@ function decide() {
       const p = ps[Math.floor(Math.random() * ps.length)];
       const tx = (p.x1 + p.x2) / 2 + (Math.random() * 80 - 40);
       const dy = Math.max(30, cat.y - p.y + 40);
-      cat.vy = -Math.sqrt(2 * 2100 * dy);
+      cat.vy = -Math.sqrt(2 * 2100 * dy); cat.sq = 1.16; cat.sqv = 0;
       cat.vx = (tx - cat.x) * 1.15;
       cat.on = false;
       cat.targetX = Math.min(Math.max(tx, p.x1 + 30), p.x2 - 30);
@@ -466,13 +491,16 @@ function tick(now) {
       const moving = cat.targetX !== null;
       if (moving) {
         const dir = Math.sign(cat.targetX - cat.x);
-        if (Math.abs(cat.targetX - cat.x) > 5) {
-          cat.x += dir * cat.speed * dt;
+        if (Math.abs(cat.targetX - cat.x) > 5 || Math.abs(cat.vx) > 26) {
+          // eased acceleration / deceleration - organic start & stop
+          const targetV = dir * cat.speed;
+          cat.vx += (targetV - cat.vx) * Math.min(1, dt * 5.5);
+          cat.x += cat.vx * dt;
           cat.facing = dir || cat.facing;
           if (cat.on && cat.speed > 150) play('run');
           else if (cat.on) play('walk');
         } else {
-          cat.targetX = null; cat.behaveIn = 0.6 + Math.random() * 1.6;
+          cat.vx = 0; cat.targetX = null; cat.behaveIn = 0.6 + Math.random() * 1.6;
         }
       } else if (cat.behaveIn <= 0) {
         cat.behaveIn = 3 + Math.random() * 3.5;
@@ -491,10 +519,11 @@ function tick(now) {
       const p = platformUnder(cat.x, cat.y);
       if (p && cat.vy > 0 && prevY <= p.y + 8 && cat.y >= p.y - 2) {
         cat.y = p.y; cat.vy = 0; cat.vx = 0; cat.on = true; cat.platform = p;
+        cat.sq = 0.76; cat.sqv = 0; puff(cat.x, p.y);
         if (cat.targetX === null) cat.behaveIn = 0.4 + Math.random() * 1.2;
         play(cat.targetX !== null ? (cat.speed > 150 ? 'run' : 'walk') : 'idle');
       }
-      if (cat.y > floorY() + 4) { cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; }
+      if (cat.y > floorY() + 4) { cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; cat.sq = 0.76; cat.sqv = 0; puff(cat.x, cat.y); }
       if (cat.x < 60) { cat.x = 60; cat.vx = Math.abs(cat.vx) * 0.4; }
       if (cat.x > innerWidth - 60) { cat.x = innerWidth - 60; cat.vx = -Math.abs(cat.vx) * 0.4; }
     } else if (!cat.carrying) {
@@ -521,7 +550,8 @@ function tick(now) {
 
     const s = SHEETS[cat.anim] || SHEETS.idle;
     cat.acc += dt;
-    const frameDur = 1 / s.fps;
+    const fpm = cat.anim === 'walk' ? 1.55 : cat.anim === 'run' ? 1.65 : 1;
+    const frameDur = 1 / (s.fps * fpm);
     while (cat.acc >= frameDur) {
       cat.acc -= frameDur;
       cat.frame++;
@@ -537,6 +567,14 @@ function tick(now) {
       if (cat.frame >= s.frames) cat.frame = s.loop ? 0 : s.frames - 1;
     }
   }
+
+  // dust particles
+  for (const d of cat.dust) {
+    d.x += d.vx * dt; d.y += d.vy * dt;
+    d.vy += 130 * dt;
+    d.life -= dt * 1.75;
+  }
+  if (cat.dust.length) cat.dust = cat.dust.filter((d) => d.life > 0);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -555,18 +593,44 @@ function tick(now) {
       ctx.restore();
     }
 
+    // landing dust (behind the cat)
+    for (const d of cat.dust) {
+      ctx.globalAlpha = Math.max(0, d.life) * 0.5;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y, d.r * (1.5 - d.life * 0.5), d.r * (1.1 - d.life * 0.55), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     const s = SHEETS[cat.anim] || SHEETS.idle;
     const im = imgCache[cat.anim] || imgCache.idle;
     if (im && im.complete) {
       const ratio = s.fw / s.fh;
       const dh = BASE_DH * cat.scale;
       const dw = dh * ratio;
+      // procedural juice: smooth flip, squash spring, step bob, breathing, carry wobble
+      cat.flipX += (cat.facing - cat.flipX) * Math.min(1, dt * 11);
+      cat.sqv += (1 - cat.sq) * 150 * dt;
+      cat.sqv *= Math.max(0, 1 - dt * 7.5);
+      cat.sq += cat.sqv * dt;
+      const walking = cat.on && cat.targetX !== null && Math.abs(cat.vx) > 4;
+      if (walking) cat.movePhase += dt * (5.2 + Math.abs(cat.vx) / 42);
+      const bob = walking ? -Math.abs(Math.sin(cat.movePhase)) * 3.2 : 0;
+      const breathe = (cat.anim === 'idle' || cat.anim === 'sit' || cat.anim === 'sleep')
+        ? 1 + Math.sin(now / 850) * 0.013 : 1;
+      const sqY = cat.sq * breathe;
+      const sqX = (1 / Math.sqrt(Math.max(0.6, cat.sq))) * (2 - breathe);
+      let rot = walking ? Math.sin(cat.movePhase) * 0.042 : 0;
+      if (!cat.on && !cat.carrying) rot += Math.max(-0.14, Math.min(0.14, cat.vy / 3800));
+      if (cat.carrying) { cat.carryT += dt; rot += Math.sin(cat.carryT * 3.1) * 0.08; }
       ctx.save();
-      ctx.translate(cat.x, cat.y);
-      ctx.scale(cat.facing, 1);
+      ctx.translate(cat.x, cat.y + bob);
+      ctx.rotate(rot);
+      ctx.scale(cat.flipX * sqX, sqY);
       ctx.drawImage(im, cat.frame * s.fw, 0, s.fw, s.fh, -dw / 2, -dh, dw, dh);
       ctx.restore();
-      cat.rect = { x: cat.x - dw / 2, y: cat.y - dh, w: dw, h: dh };
+      cat.rect = { x: cat.x - dw / 2, y: cat.y - dh + bob, w: dw, h: dh };
     }
   }
 
@@ -656,7 +720,7 @@ document.addEventListener('pointerup', (e) => {
     if (now - (cat._lastTap || 0) < 400) {
       cat._lastTap = 0;
       play('jump', 1.2);
-      cat.vy = -780;
+      cat.vy = -780; cat.sq = 1.2; cat.sqv = 0;
       cat.on = false;
       showBubble('boing! 🎀');
       boing();
@@ -676,7 +740,7 @@ document.addEventListener('dblclick', (e) => {
   if (overCat(p)) {
     e.stopPropagation();
     play('jump', 1.2);
-    cat.vy = -780;
+    cat.vy = -780; cat.sq = 1.2; cat.sqv = 0;
     cat.on = false;
     showBubble('boing! 🎀');
     boing();
@@ -783,7 +847,7 @@ document.querySelectorAll('.titlebar').forEach((tb) => {
 // ================= demo & QA hooks =================
 window.__demo = function (opts) {
   opts = opts || {};
-  if (opts.anim) play(opts.anim, opts.hold || 3.2);
+  if (opts.anim) play(opts.anim, opts.hold == null ? 3.2 : opts.hold);
   if (typeof opts.x === 'number') cat.x = opts.x;
   if (typeof opts.y === 'number') {
     cat.y = opts.y; cat.vy = 0; cat.vx = 0; cat.on = !opts.air;

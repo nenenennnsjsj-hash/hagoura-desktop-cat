@@ -77,6 +77,9 @@ export class PetScene {
     if (!this.bubbleEl) return;
     this.bubbleEl.textContent = text;
     this.bubbleEl.classList.remove('hidden');
+    this.bubbleEl.classList.remove('pop');
+    void this.bubbleEl.offsetWidth; // restart the pop animation
+    this.bubbleEl.classList.add('pop');
     if (this.bubbleTimer) window.clearTimeout(this.bubbleTimer);
     this.bubbleTimer = window.setTimeout(() => {
       this.bubbleEl.classList.add('hidden');
