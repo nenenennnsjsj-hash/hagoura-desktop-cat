@@ -58,6 +58,7 @@ export class InputController {
   }
 
   private pressed = false;
+  private hoverTimer: ReturnType<typeof setTimeout> = setTimeout(() => undefined, 0);
 
   private onDown = (e: PointerEvent): void => {
     const p = this.point(e);
@@ -73,7 +74,10 @@ export class InputController {
     // hover reporting → click-through toggling
     if (onCat !== this.hoverState) {
       this.hoverState = onCat;
-      void this.deps.api.reportHover(onCat);
+      clearTimeout(this.hoverTimer);
+      this.hoverTimer = setTimeout(() => {
+        void this.deps.api.reportHover(this.hoverState);
+      }, 120);
     }
 
     const events = this.tracker.sample({ point: p, buttonDown: this.pressed || e.buttons > 0, onCat });

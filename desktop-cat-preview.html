@@ -299,6 +299,7 @@ const cat = {
   scale: 1, hidden: false, paused: false, frozen: false,
   carrying: false,
   sq: 1, sqv: 0, flipX: 1, movePhase: 0, carryT: 0,
+  rot: 0, breatheV: 1, shadowY: null,
   dust: [],
   rect: { x: 0, y: 0, w: 0, h: 0 },
 };
@@ -460,17 +461,19 @@ function tick(now) {
       cat.x += cat.vx * dt;
       cat.y += cat.vy * dt;
       cat.vx *= (1 - dt * 1.2);
-      if (cat.vy > 0 && (cat.anim === 'jump' || cat.anim === 'idle' || cat.anim === 'drag')) play('fall');
+      if (cat.vy > 0 && cat.anim !== 'fall' && cat.anim !== 'drag') play('fall');
 
       const prevY = cat.y - cat.vy * dt;
       const p = platformUnder(cat.x, cat.y);
       if (p && cat.vy > 0 && prevY <= p.y + 8 && cat.y >= p.y - 2) {
+        const impact = cat.vy;
         cat.y = p.y; cat.vy = 0; cat.vx = 0; cat.on = true; cat.platform = p;
-        cat.sq = 0.76; cat.sqv = 0; puff(cat.x, p.y);
+        cat.sq = Math.max(0.7, 1 - impact / 2600); cat.sqv = 0;
+        if (impact > 420) puff(cat.x, p.y);
         if (cat.targetX === null) cat.behaveIn = 0.4 + Math.random() * 1.2;
         play(cat.targetX !== null ? (cat.speed > 150 ? 'run' : 'walk') : 'idle');
       }
-      if (cat.y > floorY() + 4) { cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; cat.sq = 0.76; cat.sqv = 0; puff(cat.x, cat.y); }
+      if (cat.y > floorY() + 4) { const impact = cat.vy; cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; cat.sq = Math.max(0.7, 1 - Math.max(0, impact) / 2600); cat.sqv = 0; if (impact > 420) puff(cat.x, cat.y); }
       if (cat.x < 60) { cat.x = 60; cat.vx = Math.abs(cat.vx) * 0.4; }
       if (cat.x > innerWidth - 60) { cat.x = innerWidth - 60; cat.vx = -Math.abs(cat.vx) * 0.4; }
     } else if (!cat.carrying) {
@@ -528,14 +531,16 @@ function tick(now) {
   if (!cat.hidden) {
     // soft contact shadow (grows/shrinks with height above the surface)
     const surf = surfaceBelow(cat.x, cat.y);
-    const hAbove = Math.max(0, cat.y - surf.y);
+    if (cat.shadowY === null) cat.shadowY = surf.y;
+    cat.shadowY += (surf.y - cat.shadowY) * Math.min(1, dt * 9);
+    const hAbove = Math.max(0, cat.y - cat.shadowY);
     const t = Math.min(1, hAbove / 280);
     if (hAbove < 400) {
       ctx.save();
       ctx.globalAlpha = 0.22 * (1 - 0.72 * t);
       ctx.fillStyle = '#4a2b29';
       ctx.beginPath();
-      ctx.ellipse(cat.x, surf.y + 7, (86 - 36 * t) * cat.scale, 9 * (1 - 0.45 * t), 0, 0, Math.PI * 2);
+      ctx.ellipse(cat.x, cat.shadowY + 7, (86 - 36 * t) * cat.scale, 9 * (1 - 0.45 * t), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -564,20 +569,26 @@ function tick(now) {
       const walking = cat.on && cat.targetX !== null && Math.abs(cat.vx) > 4;
       if (walking) cat.movePhase += dt * (5.2 + Math.abs(cat.vx) / 42);
       const bob = walking ? -Math.abs(Math.sin(cat.movePhase)) * 3.2 : 0;
-      const breathe = (cat.anim === 'idle' || cat.anim === 'sit' || cat.anim === 'sleep')
+      const breatheT = (cat.anim === 'idle' || cat.anim === 'sit' || cat.anim === 'sleep')
         ? 1 + Math.sin(now / 850) * 0.013 : 1;
-      const sqY = cat.sq * breathe;
-      const sqX = (1 / Math.sqrt(Math.max(0.6, cat.sq))) * (2 - breathe);
-      let rot = walking ? Math.sin(cat.movePhase) * 0.042 : 0;
-      if (!cat.on && !cat.carrying) rot += Math.max(-0.14, Math.min(0.14, cat.vy / 3800));
-      if (cat.carrying) { cat.carryT += dt; rot += Math.sin(cat.carryT * 3.1) * 0.08; }
+      cat.breatheV += (breatheT - cat.breatheV) * Math.min(1, dt * 6);
+      const sqY = cat.sq * cat.breatheV;
+      const sqX = (1 / Math.sqrt(Math.max(0.6, cat.sq))) * (2 - cat.breatheV);
+      let rotT = walking ? Math.sin(cat.movePhase) * 0.042 : 0;
+      if (!cat.on && !cat.carrying) rotT += Math.max(-0.14, Math.min(0.14, cat.vy / 3800));
+      if (cat.carrying) { cat.carryT += dt; rotT += Math.sin(cat.carryT * 3.1) * 0.08; }
+      cat.rot += (rotT - cat.rot) * Math.min(1, dt * 9);
+      // flip: never fully collapse - min width + a turn bulge while crossing zero
+      const fmag = Math.abs(cat.flipX);
+      const fx = (fmag < 0.14 ? 0.14 : fmag) * (cat.flipX < 0 ? -1 : 1);
+      const turnBulge = 1 + (1 - Math.min(1, fmag)) * 0.12;
       ctx.save();
       ctx.translate(cat.x, cat.y + bob);
-      ctx.rotate(rot);
-      ctx.scale(cat.flipX * sqX, sqY);
+      ctx.rotate(cat.rot);
+      ctx.scale(fx * sqX, sqY * turnBulge);
       ctx.drawImage(im, cat.frame * s.fw, 0, s.fw, s.fh, -dw / 2, -dh, dw, dh);
       ctx.restore();
-      cat.rect = { x: cat.x - dw / 2, y: cat.y - dh + bob, w: dw, h: dh };
+      cat.rect = { x: cat.x - dw / 2, y: cat.y - dh, w: dw, h: dh };
     }
   }
 

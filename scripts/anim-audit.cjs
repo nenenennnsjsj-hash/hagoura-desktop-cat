@@ -48,6 +48,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   win.webContents.sendInputEvent({ type: 'mouseUp', x: bx, y: by, button: 'left', clickCount: 1 });
   for (let i = 0; i < 3; i++) { await shot(`bubble-${i}.png`); await wait(75); }
 
+  // ---- 4. turn-around burst: flip through zero while walking ----
+  await js(`window.__demo({anim:'walk', x:400, y:753, targetX:1000, speed:220, hold:0}); undefined;`);
+  await wait(420);
+  await js(`window.__demo({anim:'walk', y:753, targetX:300, speed:220, hold:0}); undefined;`);
+  for (let i = 0; i < 5; i++) { await shot(`turn-${i}.png`); await wait(90); }
+
   console.log('AUDIT_OK');
   app.exit(0);
 })();
