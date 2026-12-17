@@ -92,10 +92,14 @@ export class Mover {
       const dx = s.target.x - s.x;
       const dy = s.target.y - s.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < ARRIVE_EPSILON) {
+      const step = speed * dt;
+      // arrive exactly: snap within one step so the cat never coasts INTO the floor line
+      if (dist < ARRIVE_EPSILON || dist <= step) {
+        s.x = s.target.x;
+        s.y = s.target.y;
         s.target = null;
-        s.vx *= 0.6;
-        s.vy *= 0.6;
+        s.vx = 0;
+        s.vy = 0;
       } else {
         const desiredVx = (dx / dist) * speed;
         const desiredVy = (dy / dist) * speed;

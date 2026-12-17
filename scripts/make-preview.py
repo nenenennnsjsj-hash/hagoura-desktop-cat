@@ -30,6 +30,7 @@ for name, meta in sorted(manifest['animations'].items()):
         'src': 'data:image/webp;base64,' + b64,
         'fw': int(meta['frameWidth'] * SCALE),
         'fh': int(meta['frameHeight'] * SCALE),
+        'bl': int(meta.get('baseline', meta['frameHeight'] * 0.94) * SCALE),
         'frames': meta['frames'],
         'fps': meta.get('fps', 6),
         'loop': meta.get('loop', True),
@@ -297,6 +298,37 @@ for (const k of ORDER) { const im = new Image(); im.src = SHEETS[k].src; imgCach
 
 const TASKBAR_H = 56;
 const BASE_DH = 148;
+const UNIT = 225.4; // 322 unit px x 0.70 embed scale - keeps the cat the same size in every anim
+
+// hand-crafted frame timelines [frame, seconds] - human rhythm (ref-project technique)
+const TL = {
+  idle: [[0,1.3],[1,0.22],[0,1.6],[3,0.55],[0,1.1],[2,0.5],[0,0.9]],
+  walk: [[0,0.16],[1,0.16],[2,0.16],[3,0.16]],
+  run: [[0,0.09],[1,0.09],[2,0.09],[3,0.09]],
+  sneak: [[0,0.22],[1,0.22],[2,0.22],[3,0.22]],
+  sit: [[0,0.28],[1,0.34],[3,1.8],[2,0.3],[3,2.4],[2,0.35]],
+  sleep: [[0,0.6],[1,0.6],[2,0.6],[3,2.8]],
+  stretch: [[0,0.35],[1,1.1],[2,1.2],[3,0.5],[0,0.35]],
+  play: [[0,0.22],[1,0.22],[0,0.22],[1,0.22],[2,0.35],[3,0.4],[3,0.4],[2,0.3],[0,0.25]],
+  groom: [[0,0.5],[1,0.4],[0,0.3],[1,0.4],[2,0.4],[1,0.35],[2,0.4],[3,0.9]],
+  eat: [[0,0.6],[1,0.35],[0,0.35],[1,0.35],[0,0.35],[1,0.35],[2,0.9],[3,0.9]],
+  drink: [[0,0.6],[1,0.35],[2,0.35],[1,0.35],[2,0.35],[1,0.35],[2,0.35],[3,1.1]],
+  knead: [[0,0.38],[1,0.38],[2,0.38],[3,0.38],[0,0.38],[1,0.38],[2,0.38],[3,0.38],[0,0.38],[1,0.38],[2,0.38],[3,0.8]],
+  scratch: [[0,0.3],[1,0.3],[2,0.3],[3,0.3],[0,0.3],[1,0.3],[2,0.3],[3,0.3],[0,0.3],[1,0.3],[2,0.3],[3,0.5]],
+  climb: [[0,0.55],[1,0.55],[2,0.55],[3,2.0]],
+  window: [[0,0.8],[1,0.8],[2,0.8],[3,0.8],[0,0.8],[1,0.8],[2,0.8],[3,0.8],[0,0.8],[1,0.8],[2,0.8],[3,0.9]],
+  petting: [[0,0.3],[1,0.3],[0,0.3],[1,0.3],[2,0.35],[3,0.35],[2,0.35],[3,0.35]],
+  love: [[0,0.35],[1,0.35],[2,0.35],[3,0.35],[2,0.35],[1,0.35],[2,0.35],[3,0.5]],
+  surprise: [[0,0.5],[1,0.16],[2,0.22],[3,0.5]],
+  angry: [[0,0.4],[1,0.3],[2,0.4],[1,0.3],[2,0.4],[3,0.7]],
+  sad: [[0,0.5],[1,0.5],[2,0.5],[3,0.5],[2,0.5],[1,0.5],[2,0.5],[3,0.7]],
+  drag: [[0,0.3],[1,0.17],[2,0.17],[3,0.17],[2,0.17],[1,0.17]],
+  jump: [[0,0.22],[1,99],[2,99],[3,0.32]],
+  fall: [[0,0.125],[1,0.125],[2,0.85],[3,1.3]],
+  pounce: [[0,0.7],[1,0.2],[3,0.22],[2,0.5]],
+};
+// soft drawings get a short frame-dissolve; snappy ones cut instantly
+const SOFT = new Set(['idle','sit','sleep','window','sad','love','petting','stretch','eat','drink','groom','knead','climb']);
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
 function resizeCanvas() {
@@ -354,6 +386,8 @@ const cat = {
   sq: 1, sqv: 0, flipX: 1, movePhase: 0, carryT: 0,
   rot: 0, breatheV: 1, shadowY: null,
   prev: null, dust: [],
+  segI: 0, leap: null, hop: 0, wiggleUntil: 0, chaseUntil: 0,
+  lastPounce: 0, dropSmall: false, dragTo: null, dragSamples: [], clicks: [], lastAction: '',
   rect: { x: 0, y: 0, w: 0, h: 0 },
 };
 
@@ -407,7 +441,8 @@ function play(name, hold = 0, restart = false) {
   if (cat.anim !== name && imgCache[cat.anim]) {
     cat.prev = { anim: cat.anim, frame: cat.frame, t0: performance.now(), dur: 220 };
   }
-  cat.anim = name; cat.frame = 0; cat.acc = 0;
+  cat.anim = name; cat.acc = 0; cat.segI = 0;
+  cat.frame = (TL[name] ? TL[name][0][0] : 0);
   cat.poseHold = hold;
   document.querySelectorAll('#poses .btn').forEach((b) => b.classList.toggle('on', b.dataset.anim === name));
 }
@@ -437,43 +472,105 @@ function hearts(n) {
 
 // ================= ambient behaviour =================
 function decide() {
-  const r = Math.random();
   const here = platformUnder(cat.x, cat.y) || platforms()[0];
-
-  if (r < 0.34) {
-    cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
-    cat.speed = 70 + Math.random() * 35;
-    play('walk');
-  } else if (r < 0.5) {
-    cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
-    cat.speed = 195;
-    play('run');
-  } else if (r < 0.66) {
-    const ps = platforms().filter((p) => p !== here);
-    if (ps.length) {
-      const p = ps[Math.floor(Math.random() * ps.length)];
-      const tx = (p.x1 + p.x2) / 2 + (Math.random() * 80 - 40);
-      const dy = Math.max(30, cat.y - p.y + 40);
-      cat.vy = -Math.sqrt(2 * 2100 * dy); cat.sq = 1.16; cat.sqv = 0;
-      cat.vx = (tx - cat.x) * 1.15;
-      cat.on = false;
-      cat.targetX = Math.min(Math.max(tx, p.x1 + 30), p.x2 - 30);
-      play('jump');
-    }
-  } else if (r < 0.76) {
-    play('sit'); cat.targetX = null;
-  } else if (r < 0.84) {
-    play('sleep'); cat.targetX = null;
-  } else if (r < 0.92) {
-    play('groom'); cat.targetX = null;
-  } else {
-    play(Math.random() < 0.5 ? 'stretch' : 'knead'); cat.targetX = null;
-  }
+  const cursorNear = mouse.inside;
+  // weighted action table (ref-project rhythm) - never the same action twice in a row
+  const table = [
+    ['idle', 14, () => { cat.targetX = null; play('idle'); }],
+    ['walk', 18, () => {
+      cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
+      cat.speed = 70 + Math.random() * 35; play('walk');
+    }],
+    ['run', 7, () => {
+      cat.targetX = here.x1 + 40 + Math.random() * Math.max(40, (here.x2 - here.x1) - 80);
+      cat.speed = 195; play('run');
+    }],
+    ['sit', 9, () => { cat.targetX = null; play('sit'); }],
+    ['sleep', 6, () => { cat.targetX = null; play('sleep'); }],
+    ['stretch', 6, () => { cat.targetX = null; play('stretch'); }],
+    ['play', 6, () => { cat.targetX = null; play('play'); }],
+    ['groom', 8, () => { cat.targetX = null; play('groom'); }],
+    ['jump', 8, () => {
+      const ps = platforms().filter((p) => p !== here);
+      if (ps.length) {
+        const p = ps[Math.floor(Math.random() * ps.length)];
+        const tx = (p.x1 + p.x2) / 2 + (Math.random() * 80 - 40);
+        const dy = Math.max(30, cat.y - p.y + 40);
+        cat.vy = -Math.sqrt(2 * 2100 * dy); cat.sq = 1.16; cat.sqv = 0;
+        cat.vx = (tx - cat.x) * 1.15;
+        cat.on = false;
+        cat.targetX = Math.min(Math.max(tx, p.x1 + 30), p.x2 - 30);
+        play('jump');
+      } else { cat.targetX = null; play('idle'); }
+    }],
+    ['sneak', 4, () => {
+      cat.targetX = here.x1 + 60 + Math.random() * Math.max(40, (here.x2 - here.x1) - 120);
+      cat.speed = 55; cat.pounceAfter = true; play('sneak');
+    }],
+    ['eat', 2.5, () => { cat.targetX = null; play('eat'); }],
+    ['drink', 2.5, () => { cat.targetX = null; play('drink'); }],
+    ['knead', 3, () => { cat.targetX = null; play('knead'); }],
+    ['scratch', 3, () => { cat.targetX = null; play('scratch'); }],
+    ['climb', 2, () => { cat.targetX = null; play('climb'); }],
+    ['window', 3, () => { cat.targetX = null; play('window'); }],
+    ['sad', 1, () => { cat.targetX = null; play('sad'); }],
+    ['angry', 1, () => { cat.targetX = null; play('angry'); }],
+    ['chase', cursorNear ? 20 : 0, () => { cat.chaseUntil = performance.now() + 9000; }],
+  ];
+  const pool = table.filter((t) => t[1] > 0 && t[0] !== cat.lastAction);
+  let total = 0;
+  for (const t of pool) total += t[1];
+  let r = Math.random() * total;
+  let chosen = pool[0];
+  for (const t of pool) { r -= t[1]; if (r <= 0) { chosen = t; break; } }
+  cat.lastAction = chosen[0];
+  chosen[2]();
 }
 
 // ================= physics & draw =================
 const G = 2100;
 let last = performance.now();
+
+function advanceFrames(dt, now) {
+  const tl = TL[cat.anim];
+  const s = SHEETS[cat.anim] || SHEETS.idle;
+  if (!tl) {
+    cat.acc += dt;
+    const frameDur = 1 / (s.fps || 6);
+    while (cat.acc >= frameDur) { cat.acc -= frameDur; cat.frame = (cat.frame + 1) % Math.max(1, s.frames); }
+    return;
+  }
+  cat.acc += dt;
+  for (let g = 0; g < 8; g++) {
+    const seg = tl[cat.segI];
+    if (!seg || cat.acc < seg[1]) break;
+    cat.acc -= seg[1];
+    const prevFrame = cat.frame;
+    cat.segI = (cat.segI + 1) % tl.length;
+    cat.frame = Math.min(s.frames - 1, tl[cat.segI][0]);
+    if (SOFT.has(cat.anim) && prevFrame !== cat.frame && imgCache[cat.anim]) {
+      cat.prev = { anim: cat.anim, frame: prevFrame, t0: now, dur: 160 };
+    }
+  }
+  // physics-driven air frames (ref-project technique)
+  if (!cat.on && !cat.carrying) {
+    if (cat.anim === 'jump') cat.frame = cat.vy < 0 ? 1 : 2;
+    else if (cat.anim === 'fall') cat.frame = Math.floor(now * 0.008) % 2;
+  }
+}
+
+// pounce: wiggle-butt then a parabolic leap (ref-project technique)
+function doPounce(dir) {
+  const S = BASE_DH * cat.scale;
+  const tx = Math.min(Math.max(cat.x + dir * (1.2 * S + Math.random() * 0.8 * S), 80), innerWidth - 80);
+  play('pounce', 2.4);
+  cat.wiggleUntil = performance.now() + 700;
+  setTimeout(() => {
+    if (cat.anim !== 'pounce' || cat.leap) return;
+    cat.leap = { t: 0, dur: 0.58, x0: cat.x, x1: tx, h: 0.18 * S };
+    cat.facing = tx > cat.x ? 1 : -1;
+  }, 700);
+}
 
 function tick(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -482,6 +579,11 @@ function tick(now) {
   if (!cat.paused && !cat.hidden && !cat.frozen) {
     if (cat.carrying) {
       cat.targetX = null; cat.vy = 0;
+      const lag = 1 - Math.exp(-dt * 22); // the carried cat lags the hand
+      if (cat.dragTo) {
+        cat.x += (cat.dragTo.x - cat.x) * lag;
+        cat.y += (cat.dragTo.y - cat.y) * lag;
+      }
     } else if (cat.poseHold > 0) {
       cat.poseHold -= dt;
       cat.targetX = null;
@@ -492,6 +594,23 @@ function tick(now) {
         if (d < 300) cat.facing = mouse.x > cat.x ? 1 : -1;
       }
       cat.behaveIn -= dt;
+      // pounce leap (parabolic hop, eased x - ref-project technique)
+      if (cat.leap) {
+        const L = cat.leap; L.t += dt;
+        const p = Math.min(1, L.t / L.dur);
+        cat.x = L.x0 + (L.x1 - L.x0) * (1 - (1 - p) * (1 - p));
+        cat.hop = Math.sin(Math.PI * p) * L.h;
+        if (p >= 1) { cat.leap = null; cat.hop = 0; cat.sq = 1.12; cat.behaveIn = 0.6 + Math.random(); }
+      }
+      // chase the cursor: run -> sneak -> pounce (ref-project behavior)
+      if (cat.chaseUntil > now && mouse.inside && cat.targetX === null && !cat.leap) {
+        const mdx = mouse.x - cat.x, ad = Math.abs(mdx);
+        if (ad > 260) { cat.targetX = mouse.x; cat.speed = 195; play('run'); }
+        else if (ad > 90) { cat.targetX = mouse.x; cat.speed = 55; play('sneak'); }
+        else if (ad > 34 && now - cat.lastPounce > 3000) {
+          cat.lastPounce = now; cat.targetX = null; doPounce(mdx > 0 ? 1 : -1);
+        }
+      }
       const moving = cat.targetX !== null;
       if (moving) {
         const dir = Math.sign(cat.targetX - cat.x);
@@ -505,6 +624,11 @@ function tick(now) {
           else if (cat.on) play('walk');
         } else {
           cat.vx = 0; cat.targetX = null; cat.behaveIn = 0.6 + Math.random() * 1.6;
+          if (cat.pounceAfter) {
+            cat.pounceAfter = false;
+            doPounce(cat.facing);
+            cat.behaveIn = 1.2 + Math.random();
+          }
         }
       } else if (cat.behaveIn <= 0) {
         cat.behaveIn = 3 + Math.random() * 3.5;
@@ -527,7 +651,14 @@ function tick(now) {
         cat.sq = Math.max(0.7, 1 - impact / 2600); cat.sqv = 0;
         if (impact > 420) puff(cat.x, p.y);
         if (cat.targetX === null) cat.behaveIn = 0.4 + Math.random() * 1.2;
-        play(cat.targetX !== null ? (cat.speed > 150 ? 'run' : 'walk') : 'idle');
+        // small drop -> surprised hop; hard fall -> the dizzy splat (ref-project)
+        if (cat.dropSmall && impact < 260) {
+          play('surprise', 1.0); showBubble('!!'); cat.dropSmall = false;
+        } else if (impact > 620 && cat.targetX === null) {
+          play('fall', 2.2); cat.dropSmall = false;
+        } else {
+          play(cat.targetX !== null ? (cat.speed > 150 ? 'run' : 'walk') : 'idle');
+        }
       }
       if (cat.y > floorY() + 4) { const impact = cat.vy; cat.y = floorY(); cat.vy = 0; cat.on = true; cat.platform = platforms()[0]; cat.sq = Math.max(0.7, 1 - Math.max(0, impact) / 2600); cat.sqv = 0; if (impact > 420) puff(cat.x, cat.y); }
       if (cat.x < 60) { cat.x = 60; cat.vx = Math.abs(cat.vx) * 0.4; }
@@ -554,24 +685,9 @@ function tick(now) {
       if (cat.x > innerWidth - 60) { cat.x = innerWidth - 60; cat.targetX = null; }
     }
 
-    const s = SHEETS[cat.anim] || SHEETS.idle;
-    cat.acc += dt;
-    const fpm = cat.anim === 'walk' ? 1.55 : cat.anim === 'run' ? 1.65 : 1;
-    const frameDur = 1 / (s.fps * fpm);
-    while (cat.acc >= frameDur) {
-      cat.acc -= frameDur;
-      cat.frame++;
-      if (cat.frame >= s.frames) cat.frame = s.loop ? 0 : s.frames - 1;
-    }
+    advanceFrames(dt, now);
   } else if (!cat.paused && !cat.hidden) {
-    const s = SHEETS[cat.anim] || SHEETS.idle;
-    cat.acc += dt;
-    const frameDur = 1 / s.fps;
-    while (cat.acc >= frameDur) {
-      cat.acc -= frameDur;
-      cat.frame++;
-      if (cat.frame >= s.frames) cat.frame = s.loop ? 0 : s.frames - 1;
-    }
+    advanceFrames(dt, now);
   }
 
   // dust particles
@@ -614,9 +730,10 @@ function tick(now) {
     const s = SHEETS[cat.anim] || SHEETS.idle;
     const im = imgCache[cat.anim] || imgCache.idle;
     if (im && im.complete) {
-      const ratio = s.fw / s.fh;
-      const dh = BASE_DH * cat.scale;
-      const dw = dh * ratio;
+      const k = (BASE_DH / UNIT) * cat.scale; // every anim shares one unit scale
+      const dh = s.fh * k;
+      const dw = s.fw * k;
+      const bl = (s.bl != null ? s.bl : s.fh * 0.94) * k; // feet line (baseline)
       // procedural juice: smooth flip, squash spring, step bob, breathing, carry wobble
       cat.flipX += (cat.facing - cat.flipX) * Math.min(1, dt * 11);
       cat.sqv += (1 - cat.sq) * 150 * dt;
@@ -632,13 +749,19 @@ function tick(now) {
       const sqX = (1 / Math.sqrt(Math.max(0.6, cat.sq))) * (2 - cat.breatheV);
       let rotT = walking ? Math.sin(cat.movePhase) * 0.042 : 0;
       if (!cat.on && !cat.carrying) rotT += Math.max(-0.14, Math.min(0.14, cat.vy / 3800));
-      if (cat.carrying) { cat.carryT += dt; rotT += Math.sin(cat.carryT * 3.1) * 0.08; }
+      if (cat.carrying) {
+        cat.carryT += dt;
+        // drag tilt from horizontal speed + a soft sway (ref-project)
+        const drot = Math.max(-0.45, Math.min(0.45, -(cat.dragTo ? (cat.dragTo.x - cat.x) * 0.00045 : 0)));
+        rotT += drot + Math.sin(cat.carryT * 7) * 0.05;
+      }
+      if (cat.wiggleUntil > now) rotT += Math.sin(now * 0.038) * 0.035; // pounce wiggle
       cat.rot += (rotT - cat.rot) * Math.min(1, dt * 9);
       // flip: never fully collapse - min width + a turn bulge while crossing zero
       const fmag = Math.abs(cat.flipX);
       const fx = (fmag < 0.14 ? 0.14 : fmag) * (cat.flipX < 0 ? -1 : 1);
       const turnBulge = 1 + (1 - Math.min(1, fmag)) * 0.12;
-      const px = Math.round(cat.x), py = Math.round(cat.y + bob);
+      const px = Math.round(cat.x), py = Math.round(cat.y + bob - (cat.hop || 0));
       // cross-fade from the previous pose (no popping between animations)
       let curAlpha = 1;
       if (cat.prev) {
@@ -655,7 +778,8 @@ function tick(now) {
             ctx.translate(px, py);
             ctx.rotate(cat.rot);
             ctx.scale(fx * sqX, sqY * turnBulge);
-            ctx.drawImage(pim, cat.prev.frame * ps.fw, 0, ps.fw, ps.fh, -pdw / 2, -pdh, pdw, pdh);
+            const pbl = (ps.bl != null ? ps.bl : ps.fh * 0.94) * (BASE_DH / UNIT) * cat.scale;
+            ctx.drawImage(pim, cat.prev.frame * ps.fw, 0, ps.fw, ps.fh, -pdw / 2, -pbl, pdw, pdh);
             ctx.restore();
           }
         }
@@ -665,9 +789,9 @@ function tick(now) {
       ctx.translate(px, py);
       ctx.rotate(cat.rot);
       ctx.scale(fx * sqX, sqY * turnBulge);
-      ctx.drawImage(im, cat.frame * s.fw, 0, s.fw, s.fh, -dw / 2, -dh, dw, dh);
+      ctx.drawImage(im, cat.frame * s.fw, 0, s.fw, s.fh, -dw / 2, -bl, dw, dh);
       ctx.restore();
-      cat.rect = { x: cat.x - dw / 2, y: cat.y - dh, w: dw, h: dh };
+      cat.rect = { x: cat.x - dw / 2, y: cat.y - bl, w: dw, h: dh };
     }
   }
 
@@ -753,8 +877,9 @@ document.addEventListener('pointermove', (e) => {
       showBubble('شيليني! wheee~ 🐾');
     }
     if (press.moved) {
-      cat.x = p.x;
-      cat.y = p.y + 10;
+      cat.dragTo = { x: p.x, y: p.y + 10 };
+      cat.dragSamples.push({ t: performance.now(), x: p.x, y: p.y });
+      if (cat.dragSamples.length > 8) cat.dragSamples.shift();
       cat.vy = 0;
     }
     return;
@@ -785,10 +910,28 @@ document.addEventListener('pointerup', (e) => {
   if (!press) return;
   const p = { x: e.clientX, y: e.clientY };
   if (press.moved) {
+    // throw with momentum from the recent samples (flick her!)
+    let vx = 0, vy = 0;
+    const smp = cat.dragSamples;
+    const nowMs = performance.now();
+    if (smp.length >= 2) {
+      const a = smp[0], b = smp[smp.length - 1];
+      const span = b.t - a.t;
+      if (span > 16 && nowMs - b.t < 120) {
+        vx = (b.x - a.x) / (span / 1000) * 0.5;
+        vy = (b.y - a.y) / (span / 1000) * 0.5;
+      }
+    }
+    const lim = 6 * BASE_DH * cat.scale;
+    cat.vx = Math.max(-lim, Math.min(lim, vx));
+    cat.vy = Math.max(-lim * 0.7, Math.min(lim, vy));
     cat.carrying = false;
     cat.on = false;
-    cat.vy = 80;
     cat.poseHold = 0;
+    cat.dragTo = null;
+    cat.dragSamples = [];
+    const sp = surfaceBelow(cat.x, cat.y, cat.y - 4);
+    cat.dropSmall = !!sp && sp.y - cat.y < 52 * cat.scale;
   } else if (overCat(p)) {
     const now = performance.now();
     if (now - (cat._lastTap || 0) < 400) {
@@ -800,10 +943,32 @@ document.addEventListener('pointerup', (e) => {
       boing();
     } else {
       cat._lastTap = now;
-      play('love', 2.2);
-      showBubble(LINES[Math.floor(Math.random() * LINES.length)]);
-      hearts(5);
-      meow();
+      // tap variety (ref-project): 3+ rapid taps -> angry, else random reaction
+      cat.clicks.push(now);
+      cat.clicks = cat.clicks.filter((t) => now - t < 2400);
+      if (cat.clicks.length >= 3) {
+        cat.clicks = [];
+        play('angry', 1.8);
+        showBubble('بس بس!! زهقت 😾');
+        meow();
+      } else {
+        const r = Math.random();
+        if (r < 0.6) {
+          play('petting', 1.8);
+          showBubble('خرخر~ ده حلو أوي~ ❤');
+          hearts(3);
+          purr();
+        } else if (r < 0.82) {
+          play('surprise', 1.2);
+          showBubble('!؟ اتفاجأت');
+          boing();
+        } else {
+          play('love', 2.2);
+          showBubble(LINES[Math.floor(Math.random() * LINES.length)]);
+          hearts(5);
+          meow();
+        }
+      }
     }
   }
   press = null;

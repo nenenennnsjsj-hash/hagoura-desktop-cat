@@ -37,6 +37,7 @@ SHEETS = [
 ]
 
 MAGIC = (255, 0, 255)
+UNIT = 322  # normalised unit height (ref-project compatible)
 BG_DIST_POCKET = 40.0     # cream-like: delete isolated components of this
 POCKET_FRACTION = 0.75    # ...when 75% of the component is cream-like
 BG = np.array([253, 247, 235])
@@ -196,14 +197,45 @@ def main():
             by0, by1 = int(ys.min()), int(ys.max()) + 1
             fw, fh = bx1 - bx0, by1 - by0
             strip = Image.new('RGBA', (fw * 4, fh))
+            bottoms = []
             for i, cell in enumerate(cells):
-                strip.paste(Image.fromarray(cell[by0:by1, bx0:bx1].astype(np.uint8)), (i * fw, 0))
+                crop = cell[by0:by1, bx0:bx1].astype(np.uint8)
+                # ---- soft de-matted edges (ref project technique) ----
+                a = crop[:, :, 3].astype(np.float32)
+                solid = a > 0
+                near_bg = np.zeros_like(solid)
+                near_bg[1:, :] |= ~solid[1:, :]; near_bg[:-1, :] |= ~solid[:-1, :]
+                near_bg[:, 1:] |= ~solid[:, 1:]; near_bg[:, :-1] |= ~solid[:, :-1]
+                edge = solid & near_bg
+                rgbf = crop[:, :, :3].astype(np.float32)
+                dist = np.sqrt(((rgbf - BG) ** 2).sum(axis=2))
+                aa = np.clip((dist - 16.0) / 40.0, 0, 1)
+                a[edge] = np.where(aa[edge] < 0.05, 0, aa[edge] * 255)
+                # un-matte: subtract the paper colour under semi-transparent edges
+                frac = np.clip(a / 255.0, 0.05, 1)[:, :, None]
+                un = np.clip((rgbf - (1 - frac) * BG) / frac, 0, 255)
+                crop[:, :, :3] = np.where(edge[:, :, None], un, rgbf).astype(np.uint8)
+                crop[:, :, 3] = a.astype(np.uint8)
+                strip.paste(Image.fromarray(crop), (i * fw, 0))
+                # ---- feet baseline: lowest row with real content (>15 px) ----
+                rows_op = (crop[:, :, 3] > 100).sum(axis=1)
+                idx = np.where(rows_op >= 15)[0]
+                bottoms.append(int(idx.max()) if len(idx) else fh - 1)
             anim = rows[r]
+            baseline = int(np.median(bottoms))
+            # ---- UNIT normalization: consistent cat size across anims ----
+            s = UNIT / (y1 - y0)
+            nw, nh = max(2, round(fw * 4 * s)), max(2, round(fh * s))
+            strip = strip.resize((nw, nh), Image.LANCZOS)
             out = os.path.join(OUT, f'{anim}.png')
             strip.save(out)
             meta = old[anim]
-            meta.update({'frameWidth': fw, 'frameHeight': fh, 'frames': 4})
-            print(f'{anim:10s} {fw:4d}x{fh:<4d} ({os.path.getsize(out)//1024} KB)')
+            meta.update({
+                'frameWidth': nw // 4, 'frameHeight': nh, 'frames': 4,
+                'baseline': round(baseline * s),
+                'unit': UNIT,
+            })
+            print(f'{anim:10s} {nw//4:4d}x{nh:<4d} base={round(baseline*s):3d} ({os.path.getsize(out)//1024} KB)')
     manifest['generated'] = datetime.datetime.now().isoformat(timespec='seconds')
     manifest['sourceSheets'] = [s[0] for s in SHEETS]
     manifest['note'] = 'sliced from v2 watercolor sheets (best version) - edge flood-fill + pocket cleanup + voted label removal, union bbox per row'

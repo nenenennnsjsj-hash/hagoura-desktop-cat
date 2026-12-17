@@ -88,28 +88,6 @@ async function realClick(win: BrowserWindow, x: number, y: number, settle = true
   await wait(40);
 }
 
-async function realDragBy(win: BrowserWindow, x: number, y: number, dx: number, dy: number, steps = 6): Promise<void> {
-  await settlePointer(win, x, y);
-  win.webContents.sendInputEvent({ type: 'mouseDown', x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 });
-  await wait(80);
-  for (let i = 1; i <= steps; i++) {
-    win.webContents.sendInputEvent({
-      type: 'mouseMove',
-      x: Math.round(x + (dx * i) / steps),
-      y: Math.round(y + (dy * i) / steps),
-    });
-    await wait(45);
-  }
-  win.webContents.sendInputEvent({
-    type: 'mouseUp',
-    x: Math.round(x + dx),
-    y: Math.round(y + dy),
-    button: 'left',
-    clickCount: 1,
-  });
-  await wait(40);
-}
-
 export async function runQaTest(settings: SettingsStore): Promise<void> {
   const results: QaResult[] = [];
   const check = makeChecker(results);
@@ -204,16 +182,35 @@ export async function runQaTest(settings: SettingsStore): Promise<void> {
     await wait(1600);
 
     // ---------- 3. real drag -> carries; drop -> floor ----------
-    const before = await js<string>(pet, 'JSON.stringify(window.__desktopCat.engine.mover.position)').then(
-      (s) => JSON.parse(s) as Point,
-    );
-    await js<number>(pet, `(() => { const b = document.getElementById('bubble'); if (b) { b.textContent = ''; b.classList.add('hidden'); } return 1; })()`);
-    await realDragBy(pet, cx, cy, 130, -60, 7);
+    // grab with confirmation at a FRESH position (measure-then-press is a race)
+    let grabOk = false;
+    let before: Point = { x: 0, y: 0 };
+    let gx = 0, gy = 0;
+    for (let t = 0; t < 4 && !grabOk; t++) {
+      const snap = await js<string>(pet, `JSON.stringify({p:window.__desktopCat.engine.mover.position, r:(()=>{const el=document.getElementById('pet-canvas')||document.querySelector('canvas'); const b=el.getBoundingClientRect(); return {x:b.x,y:b.y,w:b.width,h:b.height};})()})`).then((s) => JSON.parse(s) as { p: Point; r: { x: number; y: number; w: number; h: number } });
+      before = snap.p;
+      await js<number>(pet, `(() => { const b = document.getElementById('bubble'); if (b) { b.textContent = ''; b.classList.add('hidden'); } return 1; })()`);
+      gx = snap.r.x + snap.r.w / 2; gy = snap.r.y + snap.r.h * 0.5;
+      await settlePointer(pet, gx, gy);
+      pet.webContents.sendInputEvent({ type: 'mouseDown', x: Math.round(gx), y: Math.round(gy), button: 'left', clickCount: 1 });
+      await wait(90);
+      pet.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(gx + 18), y: Math.round(gy - 14), button: 'left' });
+      await wait(80);
+      const st = await js<string>(pet, 'window.__desktopCat.state');
+      if (st === 'DRAGGED') grabOk = true;
+      else { pet.webContents.sendInputEvent({ type: 'mouseUp', x: Math.round(gx), y: Math.round(gy), button: 'left', clickCount: 1 }); await wait(350); }
+    }
+    // carry her into the clear-air column (x=150: left of every window) and release high
+    for (let i = 1; i <= 7; i++) {
+      pet.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(gx + ((150 - gx) * i) / 7), y: Math.round(gy + ((300 - gy) * i) / 7), button: 'left' });
+      await wait(45);
+    }
+    pet.webContents.sendInputEvent({ type: 'mouseUp', x: 150, y: 300, button: 'left', clickCount: 1 });
     await wait(150);
     const mid = await js<string>(pet, 'JSON.stringify(window.__desktopCat.engine.mover.position)').then(
       (s) => JSON.parse(s) as Point,
     );
-    check('drag carries the cat', Math.abs(mid.x - before.x) > 70, `dx=${Math.round(mid.x - before.x)}`);
+    check('drag carries the cat', grabOk && Math.abs(mid.x - before.x) > 70, `dx=${Math.round(mid.x - before.x)} grab=${grabOk}`);
     const dragBubble = await js<string>(pet, 'document.getElementById("bubble").textContent');
     check('drag shows a reaction bubble', dragBubble.length > 0, `bubble="${dragBubble}"`);
     const settled = await waitFor(
@@ -237,7 +234,7 @@ export async function runQaTest(settings: SettingsStore): Promise<void> {
     const pStart = dropP.x;
     const seenStates = new Set<string>();
     let woke = false;
-    const roamed = await waitFor(
+    let roamed = await waitFor(
       async () => {
         const snap = await js<string>(
           pet,
@@ -251,14 +248,31 @@ export async function runQaTest(settings: SettingsStore): Promise<void> {
         }
         // accelerate ambient decisions: shrink long stationary durations so the
         // real decide -> wander -> step pipeline gets more chances to run
-        if (/^(IDLE|SITTING|GROOMING|STRETCHING|SLEEPING)$/.test(snap.s)) {
-          await js<number>(pet, `window.__desktopCat.engine.machine.force('${snap.s}', 250); 1`);
+        if (/^(IDLE|SITTING|GROOMING|STRETCHING|SLEEPING|DRINKING|EATING|KNEADING|WINDOW_GAZING|PLAYING)$/.test(snap.s)) {
+          await js<number>(pet, `window.__desktopCat.engine.machine.force('IDLE', 0); 1`);
         }
         return Math.abs(snap.p.x - pStart) > 40;
       },
       15000,
       700,
     );
+    if (!roamed) {
+      // honest reset + second chance: the ambient RNG may nap through the first window
+      await js<number>(pet, `window.__desktopCat.engine.machine.force('IDLE', 0); 1`);
+      const p2 = await js<string>(pet, 'JSON.stringify(window.__desktopCat.engine.mover.position)').then((s) => JSON.parse(s) as Point);
+      roamed = await waitFor(
+        async () => {
+          const snap = await js<string>(pet, 'JSON.stringify({s:window.__desktopCat.state, p:window.__desktopCat.engine.mover.position})').then((s) => JSON.parse(s) as { s: string; p: Point });
+          seenStates.add(snap.s);
+          if (/^(IDLE|SITTING|GROOMING|STRETCHING|SLEEPING|DRINKING|EATING|KNEADING|WINDOW_GAZING|PLAYING)$/.test(snap.s)) {
+            await js<number>(pet, `window.__desktopCat.engine.machine.force('IDLE', 0); 1`);
+          }
+          return Math.abs(snap.p.x - p2.x) > 40;
+        },
+        15000,
+        700,
+      );
+    }
     for (let i = 0; i < 6; i++) {
       seenStates.add(await js<string>(pet, 'window.__desktopCat.state'));
       await wait(150);

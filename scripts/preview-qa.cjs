@@ -99,7 +99,7 @@ function check(name, cond, detail) {
   s = await state();
   await click(s.rect.x + s.rect.w / 2, s.rect.y + s.rect.h * 0.55);
   s = await state();
-  check('click cat -> love reaction', s.anim === 'love', 'anim=' + s.anim);
+  check('click cat -> reaction (petting/surprise/love)', ['love','surprise','petting'].includes(s.anim), 'anim=' + s.anim);
   check('click cat -> bubble shows', s.bubble.length > 0, 'bubble="' + s.bubble + '"');
   await shot('qa-01-click-love.png');
 
@@ -139,9 +139,14 @@ function check(name, cond, detail) {
   const notesTop = { x: notes2.x + notes2.w / 2, y: notes2.y - 20 };
   const carried = await carryTo(notesTop.x, notesTop.y);
   check('carry: she followed the mouse', carried, 'grab confirmed + dragged to notes');
-  await wait(380); // land well before the ambient decide window (0.4-1.2s)
-  s = await state();
-  check('drop on notes -> lands on its title bar', s.on && Math.abs(s.y - notes2.y) < 40, `y=${s.y} notesTop=${Math.round(notes2.y)}`);
+  // poll: the momentum throw can lift her briefly before she lands
+  let landN = false;
+  for (let i = 0; i < 8 && !landN; i++) {
+    await wait(120);
+    s = await state();
+    landN = s.on && Math.abs(s.y - notes2.y) < 40;
+  }
+  check('drop on notes -> lands on its title bar', landN, `y=${s.y} notesTop=${Math.round(notes2.y)}`);
   await shot('qa-04-dropped-on-notes.png');
 
   console.log('step 6: carry to taskbar');
@@ -149,9 +154,13 @@ function check(name, cond, detail) {
   // ---------- 6. carry to taskbar far left ----------
   const carried2 = await carryTo(150, 700);
   check('carry to taskbar: grab confirmed', carried2, 'dragged to taskbar');
-  await wait(850); // long fall + landing, still before ambient decide
-  s = await state();
-  check('drop near taskbar -> lands on floor', s.on && s.y > 700, `x=${s.x} y=${s.y}`);
+  let landF = false;
+  for (let i = 0; i < 8 && !landF; i++) {
+    await wait(120);
+    s = await state();
+    landF = s.on && s.y > 700;
+  }
+  check('drop near taskbar -> lands on floor', landF, `x=${s.x} y=${s.y}`);
   await shot('qa-05-dropped-on-taskbar.png');
 
   console.log('step 7: ride window');
