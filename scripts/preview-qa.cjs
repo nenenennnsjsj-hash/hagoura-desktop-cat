@@ -31,6 +31,10 @@ function check(name, cond, detail) {
   const state = () => js('JSON.stringify(window.__state())').then(JSON.parse);
   const rect = (sel) => js(`JSON.stringify((()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height};})())`).then(JSON.parse);
   const center = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  const pin = async (hold = 1.8) => {
+    await js(`window.__demo({anim:'idle', hold:${hold}}); undefined;`);
+    await wait(120);
+  };
   const send = (type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y) });
   const click = async (x, y) => { send('mouseDown', x, y); await wait(70); send('mouseUp', x, y); await wait(120); };
   const drag = async (x1, y1, x2, y2, steps = 12) => {
@@ -41,9 +45,38 @@ function check(name, cond, detail) {
     }
     send('mouseUp', x2, y2); await wait(150);
   };
+  // press the cat and CONFIRM the carry engaged (retries at a fresh position)
+  const grab = async () => {
+    for (let t = 0; t < 4; t++) {
+      const s2 = await state(); const c2 = center(s2.rect);
+      send('mouseDown', c2.x, c2.y); await wait(90);
+      send('mouseMove', c2.x + 18, c2.y - 18); await wait(80);
+      const g = JSON.parse(await js(`JSON.stringify({c:__state().carrying})`));
+      if (g.c) return true;
+      send('mouseUp', c2.x, c2.y); await wait(150);
+      await wait(350);
+    }
+    return false;
+  };
+  // carry to (x,y) and release - grab confirmed
+  const carryTo = async (x, y) => {
+    const ok = await grab();
+    if (!ok) return false;
+    const s2 = await state(); const c2 = center(s2.rect);
+    for (let i = 1; i <= 10; i++) {
+      send('mouseMove', c2.x + (x - c2.x) * i / 10, c2.y + (y - c2.y) * i / 10);
+      await wait(45);
+    }
+    send('mouseMove', x, y); await wait(70);
+    send('mouseUp', x, y); await wait(60);
+    return true;
+  };
   const stroke = async (r, n = 6) => {
+    // path hugs the SOLID body core (works in every pose incl. raised-arm love)
+    const pts = [[0.46, 0.55], [0.54, 0.5], [0.48, 0.62], [0.52, 0.56], [0.5, 0.5], [0.47, 0.66]];
     for (let i = 0; i < n; i++) {
-      send('mouseMove', r.x + (r.w * (i % 2)), r.y + 30 + (i % 3) * 40);
+      const q = pts[i % pts.length];
+      send('mouseMove', r.x + r.w * q[0], r.y + r.h * q[1]);
       await wait(55);
     }
     await wait(150);
@@ -62,6 +95,7 @@ function check(name, cond, detail) {
 
   console.log('step 2: click');
   // ---------- 2. simple click -> love ----------
+  await pin();
   s = await state();
   await click(s.rect.x + s.rect.w / 2, s.rect.y + s.rect.h * 0.55);
   s = await state();
@@ -73,6 +107,7 @@ function check(name, cond, detail) {
 
   console.log('step 3: stroke');
   // ---------- 3. stroke -> petting ----------
+  await pin();
   s = await state();
   await stroke(s.rect);
   s = await state();
@@ -82,6 +117,7 @@ function check(name, cond, detail) {
 
   console.log('step 4: dblclick');
   // ---------- 4. double click -> jump ----------
+  await pin(2.4);
   s = await state();
   const c = center(s.rect);
   await click(c.x, c.y); await wait(80); await click(c.x, c.y);
@@ -95,38 +131,40 @@ function check(name, cond, detail) {
 
   console.log('step 5: carry onto notes');
   // ---------- 5. carry onto notes window ----------
+  await pin(2.4);
   s = await state();
   const from = center(s.rect);
   const notes = await rect('#win-notes');
-  const notesTop = { x: notes.x + notes.w / 2, y: notes.y - 20 };
-  await drag(from.x, from.y, notesTop.x, notesTop.y);
-  check('carry: she followed the mouse', true, 'dragged to notes');
-  await wait(1400); // fall + land
+  const notes2 = await rect('#win-notes');
+  const notesTop = { x: notes2.x + notes2.w / 2, y: notes2.y - 20 };
+  const carried = await carryTo(notesTop.x, notesTop.y);
+  check('carry: she followed the mouse', carried, 'grab confirmed + dragged to notes');
+  await wait(380); // land well before the ambient decide window (0.4-1.2s)
   s = await state();
-  check('drop on notes -> lands on its title bar', s.on && Math.abs(s.y - notes.y) < 40, `y=${s.y} notesTop=${Math.round(notes.y)}`);
+  check('drop on notes -> lands on its title bar', s.on && Math.abs(s.y - notes2.y) < 40, `y=${s.y} notesTop=${Math.round(notes2.y)}`);
   await shot('qa-04-dropped-on-notes.png');
 
   console.log('step 6: carry to taskbar');
+  await pin(2.4);
   // ---------- 6. carry to taskbar far left ----------
-  s = await state();
-  const from2 = center(s.rect);
-  await drag(from2.x, from2.y, 150, 700);
-  await wait(1500);
+  const carried2 = await carryTo(150, 700);
+  check('carry to taskbar: grab confirmed', carried2, 'dragged to taskbar');
+  await wait(850); // long fall + landing, still before ambient decide
   s = await state();
   check('drop near taskbar -> lands on floor', s.on && s.y > 700, `x=${s.x} y=${s.y}`);
   await shot('qa-05-dropped-on-taskbar.png');
 
   console.log('step 7: ride window');
+  await pin(2.4);
   // ---------- 7. ride the panel window ----------
   // put cat on the panel title bar first
-  s = await state();
-  const from3 = center(s.rect);
   const panel = await rect('#win-panel');
-  await drag(from3.x, from3.y, panel.x + panel.w / 2, panel.y - 20);
-  // poll for the landing moment (ambient may make her hop again later)
+  const carried3 = await carryTo(panel.x + panel.w / 2, panel.y - 20);
+  check('carry to panel: grab confirmed', carried3, 'dragged to panel');
+  // poll early + often: the landing happens ~150ms; ambient decide starts ~400ms+
   let landed = false;
-  for (let i = 0; i < 8; i++) {
-    await wait(220);
+  for (let i = 0; i < 6; i++) {
+    await wait(120);
     s = await state();
     if (s.on && Math.abs(s.y - panel.y) < 25) { landed = true; break; }
   }

@@ -300,7 +300,7 @@ const cat = {
   carrying: false,
   sq: 1, sqv: 0, flipX: 1, movePhase: 0, carryT: 0,
   rot: 0, breatheV: 1, shadowY: null,
-  dust: [],
+  prev: null, dust: [],
   rect: { x: 0, y: 0, w: 0, h: 0 },
 };
 
@@ -351,6 +351,9 @@ function surfaceBelow(x, y) {
 function play(name, hold = 0, restart = false) {
   if (!SHEETS[name]) return;
   if (cat.anim === name && hold === 0 && !restart) return; // continuous states must not reset the cycle
+  if (cat.anim !== name && imgCache[cat.anim]) {
+    cat.prev = { anim: cat.anim, frame: cat.frame, t0: performance.now(), dur: 220 };
+  }
   cat.anim = name; cat.frame = 0; cat.acc = 0;
   cat.poseHold = hold;
   document.querySelectorAll('#poses .btn').forEach((b) => b.classList.toggle('on', b.dataset.anim === name));
@@ -582,8 +585,31 @@ function tick(now) {
       const fmag = Math.abs(cat.flipX);
       const fx = (fmag < 0.14 ? 0.14 : fmag) * (cat.flipX < 0 ? -1 : 1);
       const turnBulge = 1 + (1 - Math.min(1, fmag)) * 0.12;
+      const px = Math.round(cat.x), py = Math.round(cat.y + bob);
+      // cross-fade from the previous pose (no popping between animations)
+      let curAlpha = 1;
+      if (cat.prev) {
+        const k = (now - cat.prev.t0) / cat.prev.dur;
+        if (k >= 1) cat.prev = null;
+        else {
+          curAlpha = Math.min(1, k * 1.7);
+          const ps = SHEETS[cat.prev.anim];
+          const pim = imgCache[cat.prev.anim];
+          if (ps && pim && pim.complete) {
+            const pratio = ps.fw / ps.fh, pdh = BASE_DH * cat.scale, pdw = pdh * pratio;
+            ctx.save();
+            ctx.globalAlpha = 1 - k;
+            ctx.translate(px, py);
+            ctx.rotate(cat.rot);
+            ctx.scale(fx * sqX, sqY * turnBulge);
+            ctx.drawImage(pim, cat.prev.frame * ps.fw, 0, ps.fw, ps.fh, -pdw / 2, -pdh, pdw, pdh);
+            ctx.restore();
+          }
+        }
+      }
       ctx.save();
-      ctx.translate(cat.x, cat.y + bob);
+      ctx.globalAlpha = curAlpha;
+      ctx.translate(px, py);
       ctx.rotate(cat.rot);
       ctx.scale(fx * sqX, sqY * turnBulge);
       ctx.drawImage(im, cat.frame * s.fw, 0, s.fw, s.fh, -dw / 2, -dh, dw, dh);
@@ -602,9 +628,46 @@ function tick(now) {
 requestAnimationFrame(tick);
 
 // ================= mouse interaction =================
+const alphaCache = {};
+function alphaMap(anim) {
+  if (alphaCache[anim]) return alphaCache[anim];
+  const im = imgCache[anim];
+  if (!im || !im.complete || !im.naturalWidth) return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(im, 0, 0);
+    const d = cx.getImageData(0, 0, c.width, c.height).data;
+    const a = new Uint8Array(c.width * c.height);
+    for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+    alphaCache[anim] = { a, w: c.width };
+    return alphaCache[anim];
+  } catch (e) { return null; }
+}
 function overCat(p) {
   const r = cat.rect;
-  return p.x >= r.x - 16 && p.x <= r.x + r.w + 16 && p.y >= r.y - 16 && p.y <= r.y + r.h + 16;
+  if (cat.hidden || r.w <= 0) return false;
+  if (p.x < r.x - 16 || p.x > r.x + r.w + 16 || p.y < r.y - 16 || p.y > r.y + r.h + 16) return false;
+  const m = alphaMap(cat.anim);
+  if (!m) return true;
+  const s = SHEETS[cat.anim] || SHEETS.idle;
+  // inside the sprite box: require opaque pixels (clicks pass through gaps)
+  if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) {
+    let lx = (p.x - r.x) * (s.fw / r.w);
+    if (cat.flipX < 0) lx = s.fw - lx;
+    const ly = (p.y - r.y) * (s.fh / r.h);
+    const ix0 = cat.frame * s.fw;
+    const R = Math.max(1, Math.round((4 * s.fw) / r.w));
+    for (const oy of [-R, 0, R]) {
+      for (const ox of [-R, 0, R]) {
+        const ix = Math.round(lx + ox), iy = Math.round(ly + oy);
+        if (ix >= 0 && ix < s.fw && iy >= 0 && iy < s.fh && m.a[iy * m.w + ix0 + ix] > 40) return true;
+      }
+    }
+    return false;
+  }
+  return true; // the generous grab ring around her
 }
 
 let press = null, strokeTimes = [], lastPurr = 0;
