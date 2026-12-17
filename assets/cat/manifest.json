@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-10",
+  "generated": "2026-12-17T13:32:16",
   "character": {
     "species": "cat",
     "style": "chibi watercolor illustration",
@@ -14,8 +14,8 @@
       "name": "petting",
       "file": "spritesheets/petting.png",
       "frames": 4,
-      "frameWidth": 346,
-      "frameHeight": 281,
+      "frameWidth": 386,
+      "frameHeight": 302,
       "fps": 4,
       "loop": true
     },
@@ -23,8 +23,8 @@
       "name": "love",
       "file": "spritesheets/love.png",
       "frames": 4,
-      "frameWidth": 354,
-      "frameHeight": 275,
+      "frameWidth": 388,
+      "frameHeight": 318,
       "fps": 5,
       "loop": true
     },
@@ -32,8 +32,8 @@
       "name": "surprise",
       "file": "spritesheets/surprise.png",
       "frames": 4,
-      "frameWidth": 364,
-      "frameHeight": 278,
+      "frameWidth": 393,
+      "frameHeight": 316,
       "fps": 8,
       "loop": false
     },
@@ -41,8 +41,8 @@
       "name": "angry",
       "file": "spritesheets/angry.png",
       "frames": 4,
-      "frameWidth": 379,
-      "frameHeight": 249,
+      "frameWidth": 385,
+      "frameHeight": 315,
       "fps": 6,
       "loop": true
     },
@@ -50,8 +50,8 @@
       "name": "sad",
       "file": "spritesheets/sad.png",
       "frames": 4,
-      "frameWidth": 317,
-      "frameHeight": 272,
+      "frameWidth": 385,
+      "frameHeight": 314,
       "fps": 3,
       "loop": true
     },
@@ -59,8 +59,8 @@
       "name": "drag",
       "file": "spritesheets/drag.png",
       "frames": 4,
-      "frameWidth": 293,
-      "frameHeight": 295,
+      "frameWidth": 375,
+      "frameHeight": 311,
       "fps": 8,
       "loop": true
     },
@@ -68,8 +68,8 @@
       "name": "fall",
       "file": "spritesheets/fall.png",
       "frames": 4,
-      "frameWidth": 398,
-      "frameHeight": 237,
+      "frameWidth": 397,
+      "frameHeight": 273,
       "fps": 10,
       "loop": false
     },
@@ -77,8 +77,8 @@
       "name": "window",
       "file": "spritesheets/window.png",
       "frames": 4,
-      "frameWidth": 416,
-      "frameHeight": 297,
+      "frameWidth": 382,
+      "frameHeight": 333,
       "fps": 2,
       "loop": true
     },
@@ -86,8 +86,8 @@
       "name": "idle",
       "file": "spritesheets/idle.png",
       "frames": 4,
-      "frameWidth": 298,
-      "frameHeight": 293,
+      "frameWidth": 312,
+      "frameHeight": 291,
       "fps": 3,
       "loop": true
     },
@@ -95,8 +95,8 @@
       "name": "walk",
       "file": "spritesheets/walk.png",
       "frames": 4,
-      "frameWidth": 307,
-      "frameHeight": 280,
+      "frameWidth": 314,
+      "frameHeight": 278,
       "fps": 8,
       "loop": true
     },
@@ -104,8 +104,8 @@
       "name": "run",
       "file": "spritesheets/run.png",
       "frames": 4,
-      "frameWidth": 324,
-      "frameHeight": 270,
+      "frameWidth": 331,
+      "frameHeight": 275,
       "fps": 12,
       "loop": true
     },
@@ -113,8 +113,8 @@
       "name": "sit",
       "file": "spritesheets/sit.png",
       "frames": 4,
-      "frameWidth": 310,
-      "frameHeight": 281,
+      "frameWidth": 319,
+      "frameHeight": 278,
       "fps": 3,
       "loop": true
     },
@@ -122,8 +122,8 @@
       "name": "sleep",
       "file": "spritesheets/sleep.png",
       "frames": 4,
-      "frameWidth": 303,
-      "frameHeight": 249,
+      "frameWidth": 317,
+      "frameHeight": 253,
       "fps": 2,
       "loop": true
     },
@@ -131,8 +131,8 @@
       "name": "jump",
       "file": "spritesheets/jump.png",
       "frames": 4,
-      "frameWidth": 335,
-      "frameHeight": 295,
+      "frameWidth": 344,
+      "frameHeight": 298,
       "fps": 10,
       "loop": false
     },
@@ -140,8 +140,8 @@
       "name": "play",
       "file": "spritesheets/play.png",
       "frames": 4,
-      "frameWidth": 322,
-      "frameHeight": 297,
+      "frameWidth": 319,
+      "frameHeight": 293,
       "fps": 6,
       "loop": true
     },
@@ -149,8 +149,8 @@
       "name": "stretch",
       "file": "spritesheets/stretch.png",
       "frames": 4,
-      "frameWidth": 335,
-      "frameHeight": 336,
+      "frameWidth": 327,
+      "frameHeight": 327,
       "fps": 3,
       "loop": true
     },
@@ -158,8 +158,8 @@
       "name": "groom",
       "file": "spritesheets/groom.png",
       "frames": 4,
-      "frameWidth": 307,
-      "frameHeight": 316,
+      "frameWidth": 343,
+      "frameHeight": 359,
       "fps": 5,
       "loop": true
     },
@@ -167,8 +167,8 @@
       "name": "eat",
       "file": "spritesheets/eat.png",
       "frames": 4,
-      "frameWidth": 339,
-      "frameHeight": 302,
+      "frameWidth": 344,
+      "frameHeight": 340,
       "fps": 6,
       "loop": true
     },
@@ -176,8 +176,8 @@
       "name": "drink",
       "file": "spritesheets/drink.png",
       "frames": 4,
-      "frameWidth": 335,
-      "frameHeight": 285,
+      "frameWidth": 344,
+      "frameHeight": 353,
       "fps": 5,
       "loop": true
     },
@@ -185,8 +185,8 @@
       "name": "knead",
       "file": "spritesheets/knead.png",
       "frames": 4,
-      "frameWidth": 357,
-      "frameHeight": 326,
+      "frameWidth": 344,
+      "frameHeight": 301,
       "fps": 5,
       "loop": true
     },
@@ -194,8 +194,8 @@
       "name": "scratch",
       "file": "spritesheets/scratch.png",
       "frames": 4,
-      "frameWidth": 300,
-      "frameHeight": 298,
+      "frameWidth": 341,
+      "frameHeight": 320,
       "fps": 8,
       "loop": true
     },
@@ -203,8 +203,8 @@
       "name": "climb",
       "file": "spritesheets/climb.png",
       "frames": 4,
-      "frameWidth": 315,
-      "frameHeight": 314,
+      "frameWidth": 341,
+      "frameHeight": 364,
       "fps": 6,
       "loop": true
     },
@@ -212,8 +212,8 @@
       "name": "sneak",
       "file": "spritesheets/sneak.png",
       "frames": 4,
-      "frameWidth": 356,
-      "frameHeight": 323,
+      "frameWidth": 344,
+      "frameHeight": 271,
       "fps": 8,
       "loop": true
     },
@@ -221,10 +221,16 @@
       "name": "pounce",
       "file": "spritesheets/pounce.png",
       "frames": 4,
-      "frameWidth": 337,
-      "frameHeight": 407,
+      "frameWidth": 344,
+      "frameHeight": 441,
       "fps": 10,
       "loop": true
     }
-  }
+  },
+  "sourceSheets": [
+    "qwen_image_1796412143508.jpg",
+    "qwen_image_1796412142243.jpg",
+    "tsk_a902cb23c31e9257_62919039_٢٠٢٦١٢٠٤_١٠٣٢٢٠٢٦٣٢.png"
+  ],
+  "note": "sliced from v2 watercolor sheets (best version) - edge flood-fill + pocket cleanup + voted label removal, union bbox per row"
 }

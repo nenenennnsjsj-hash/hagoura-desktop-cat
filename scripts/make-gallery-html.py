@@ -52,6 +52,12 @@ SECTIONS = [
         ('07-sleep.png', 'img', 'النوم'),
         ('08-stretch.png', 'img', 'الاستطالة'),
     ]),
+    ('🐾 شيتات المصدر الجديدة — النسخة المائية الأفضل (مصدر الحقيقة)', [
+        ('sheets/sheet-a.png', 'img', 'الشيت الأول: Pet / Love / Surprise / Angry / Sad / Drag / Fall / Window'),
+        ('sheets/sheet-b.png', 'img', 'الشيت الثاني: Groom / Eat / Drink / Knead / Scratch / Climb / Sneak / Pounce'),
+        ('sheets/sheet-c.png', 'img', 'الشيت الثالث: Idle / Walk / Run / Sit / Sleep / Jump / Play / Stretch'),
+        ('sheets/all-strips.png', 'img', '24 حركة بعد المعالجة: قص دقيق + خلفية شفافة + إطار محاذاة لكل صف'),
+    ]),
     ('🧪 هجورة حرة على الديسك توب — بين النوافذ (معاينة حقيقية)', [
         ('17-preview-07-carry.png', 'img', 'بنشيلها بأيدينا ونحطها بين النوافذ! (تفاعلية)'),
         ('17-preview-06-on-windows.png', 'img', 'قعدت فوق شريط عنوان لوحة التحكم! 😺'),
