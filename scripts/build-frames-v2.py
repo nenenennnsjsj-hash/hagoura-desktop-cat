@@ -75,6 +75,23 @@ def clean_pockets(rgb, alpha):
     bg = alpha == 0
     reachable = ndimage.binary_propagation(bg, mask=dist < 45.0)
     alpha[reachable] = 0
+    # seal flood-leak swiss-cheese INSIDE the cat: the flood sneaks through
+    # paper-textured paint via 1-3px channels, shredding the sweater/fur into
+    # holes that still touch the outside. Close the micro-channels first, then
+    # fill the enclosed holes; big cream pockets (tail/body paper gaps) reopen.
+    solid = ndimage.binary_closing(alpha > 0, structure=np.ones((5, 5), bool))
+    filled = ndimage.binary_fill_holes(solid)
+    new_fill = filled & (alpha == 0)
+    if new_fill.any():
+        labh, nh = ndimage.label(new_fill)
+        if nh:
+            hs = np.bincount(labh.ravel())
+            hs[0] = 0
+            for hi in range(1, nh + 1):
+                reg = labh == hi
+                if hs[hi] > 430 and (dist[reg] < 62.0).mean() > 0.72:
+                    continue  # real paper pocket stays open
+                alpha[reg] = 255
     # leftover: isolated cream-only specks
     lab, n = ndimage.label(alpha > 0)
     if n == 0:
@@ -110,6 +127,124 @@ def kill_label_components(a):
             grow = ndimage.binary_dilation(lab == i, np.ones((3, 3)), iterations=3)
             a[grow & (a > 0)] = 0
     return a
+
+
+# anims whose source art carries NO floating marks (zzz/hearts/stars/!...) -
+# for these, every small detached sliver is a glitch and dies
+CLEAN_ANIMS = {'idle', 'walk', 'run', 'sit', 'jump', 'groom', 'knead', 'climb', 'scratch'}
+
+
+def sanitize_cell(rgb, a, ch, cw, anim=None):
+    """Kill objective glitches, keep intentional art.
+    G2 label text (thin, detached, left half), G3 shadow-remnant ground line
+    (thin+wide+bottom), G4 cell-divider slivers (thin+tall+extreme edge),
+    G5 isolated micro specks (tiny + far from everything)."""
+    # solidify: body stays solid, micro noise disappears, soft ramp kept for LANCZOS
+    a = np.where(a >= 48, 255, np.where(a <= 16, 0, ((a.astype(np.float32) - 16) / 32 * 255))).astype(np.uint8)
+    # G3b: shadow-remnant ground line ATTACHED to the body (same component) -
+    # rows where the opaque width JUMPS (the line is wider than the body above),
+    # thin band only, and only cut OUTSIDE the body columns (paws stay intact)
+    bright = rgb.astype(np.float32).mean(axis=2)
+    sat = rgb.max(axis=2).astype(np.int16) - rgb.min(axis=2).astype(np.int16)
+    bot0 = int(ch * 0.84)
+    row_w = (a > 0).sum(axis=1)
+    ref_rows = row_w[max(0, bot0 - 34):max(1, bot0 - 2)]
+    rmed = float(np.median(ref_rows)) if len(ref_rows) else 0.0
+    bright_med = np.full(ch, 255.0)
+    for y in range(ch):
+        m = a[y] > 0
+        if m.any():
+            bright_med[y] = float(bright[y][m].mean())
+    # over-flagging rows is harmless: the cut below only ever touches columns
+    # with NO body/tail directly above the band, so real art is never cut
+    wide_rows = [y for y in range(bot0, ch)
+                 if row_w[y] >= max(12, 0.32 * cw) and
+                 (row_w[y] >= rmed + 16 or bright_med[y] >= 118)]
+    if wide_rows and (max(wide_rows) - min(wide_rows) + 1) <= 64:
+        band_top = min(wide_rows)
+        body_cols = (a[max(0, band_top - 6):band_top] > 0).any(axis=0)
+        for y in wide_rows:
+            cut = (a[y] > 0) & (bright[y] >= 82) & (sat[y] <= 78) & ~body_cols
+            a[y][cut] = 0
+    solid = a > 0
+    lab, n = ndimage.label(solid)
+    if n <= 1:
+        return rgb, a
+    sizes = np.bincount(lab.ravel())
+    sizes[0] = 0
+    main_id = int(sizes.argmax())
+    main = lab == main_id
+    main_dil = ndimage.binary_dilation(main, np.ones((5, 5), bool))
+    objs = ndimage.find_objects(lab)
+    # pairwise bbox gaps for the isolation test
+    boxes = [(o[0].start, o[0].stop, o[1].start, o[1].stop) for o in objs]
+
+    def bbox_gap(b1, b2):
+        dy = max(b1[0] - b2[1], b2[0] - b1[1], 0)
+        dx = max(b1[2] - b2[3], b2[2] - b1[3], 0)
+        return (dx * dx + dy * dy) ** 0.5
+
+    kill = np.zeros(n + 1, bool)
+    for i in range(1, n + 1):
+        if i == main_id:
+            continue
+        ys, xs = objs[i - 1]
+        h, w = ys.stop - ys.start, xs.stop - xs.start
+        area = float(sizes[i])
+        comp = lab == i
+        overlap = float(main_dil[ys, xs][comp[ys, xs]].sum())
+        touches = overlap > 0.4 * area
+        # thin-stroked? letters/marks erode away; solid art keeps its core
+        er = ndimage.binary_erosion(comp[ys, xs], np.ones((3, 3), bool))
+        thin = er.sum() < 0.5 * area
+        fill = area / max(1, w * h)
+        # G3: shadow-remnant ground line
+        if w >= 0.42 * cw and h <= max(14, 0.055 * ch) and ys.stop >= 0.90 * ch:
+            kill[i] = True
+            continue
+        # G4: cell-divider sliver at the extreme left/right edge
+        if h >= 0.45 * ch and w <= max(14, 0.035 * cw) and (xs.stop <= 0.05 * cw or xs.start >= 0.95 * cw):
+            kill[i] = True
+            continue
+        # G3c: flat slivers hugging the very bottom edge (line remnants)
+        if h <= 7 and w >= 0.12 * cw and ys.stop >= 0.94 * ch and fill >= 0.5:
+            kill[i] = True
+            continue
+        # G2: label text - left half, thin strokes, letter-sized, detached
+        if xs.stop <= 0.5 * cw and not touches and h >= 0.05 * ch and h <= 0.8 * ch and w <= 0.6 * cw:
+            if thin or (area < 700 and fill < 0.4):
+                kill[i] = True
+                continue
+        # G2b: bold label LETTERS (dark + thick + left half + detached) - thin
+        # motion lines (thin) and bright stars/hearts/clouds survive this
+        med_b = float(np.median(bright[comp])) if area else 0.0
+        if (not touches and xs.stop <= 0.5 * cw and area <= 3200 and
+                h <= 0.55 * ch and w <= 0.32 * cw and fill <= 0.85 and
+                er.sum() > 0.35 * area and med_b < 135):
+            kill[i] = True
+            continue
+        # G5a: micro dots in every anim (real marks are >= 200px, dots <= 160px)
+        if area <= 260 and not touches:
+            kill[i] = True
+            continue
+        # G5: isolated micro specks (stray strokes far from any other content)
+        if anim in CLEAN_ANIMS and not touches and area <= 1400 and w <= 0.2 * cw and h <= 0.2 * ch:
+            kill[i] = True
+            continue
+        if area <= 300 and not touches and w <= 0.12 * cw and h <= 0.12 * ch:
+            far = True
+            for j in range(1, n + 1):
+                if j == i or kill[j]:
+                    continue
+                if bbox_gap(boxes[i - 1], boxes[j - 1]) <= 0.13 * max(cw, ch):
+                    far = False
+                    break
+            if far:
+                kill[i] = True
+                continue
+    if kill.any():
+        a[np.isin(lab, np.where(kill)[0])] = 0
+    return rgb, a
 
 
 def dark_neutral_mask(rgb):
@@ -166,6 +301,7 @@ def main():
             a = (~bg * 255).astype(np.uint8)
             a = clean_pockets(rgb, a)
             a = kill_label_components(a)
+            rgb, a = sanitize_cell(rgb, a, y1 - y0, cw, anim=rows[r])
             cells_rgb.append((rgb, a))
 
         for r in range(8):
@@ -180,6 +316,7 @@ def main():
                     rgb, bg = flood_cell(img, cw, y0, y1, c)
                     a = (~bg * 255).astype(np.uint8)
                     a = clean_pockets(rgb, a)
+                    rgb, a = sanitize_cell(rgb, a, ch, cw, anim=rows[r])
                     if si == 2 and r == 7 and c == 3:
                         # Qwen watermark: neutral-bright pixels in the bottom-right
                         yy0, xx0 = int(ch * 0.80), int(cw * 0.32)
@@ -200,21 +337,25 @@ def main():
             bottoms = []
             for i, cell in enumerate(cells):
                 crop = cell[by0:by1, bx0:bx1].astype(np.uint8)
-                # ---- soft de-matted edges (ref project technique) ----
+                # ---- safe edge treatment: 1px feather + defringe (NO division) ----
                 a = crop[:, :, 3].astype(np.float32)
                 solid = a > 0
-                near_bg = np.zeros_like(solid)
-                near_bg[1:, :] |= ~solid[1:, :]; near_bg[:-1, :] |= ~solid[:-1, :]
-                near_bg[:, 1:] |= ~solid[:, 1:]; near_bg[:, :-1] |= ~solid[:, :-1]
-                edge = solid & near_bg
-                rgbf = crop[:, :, :3].astype(np.float32)
-                dist = np.sqrt(((rgbf - BG) ** 2).sum(axis=2))
-                aa = np.clip((dist - 16.0) / 40.0, 0, 1)
-                a[edge] = np.where(aa[edge] < 0.05, 0, aa[edge] * 255)
-                # un-matte: subtract the paper colour under semi-transparent edges
-                frac = np.clip(a / 255.0, 0.05, 1)[:, :, None]
-                un = np.clip((rgbf - (1 - frac) * BG) / frac, 0, 255)
-                crop[:, :, :3] = np.where(edge[:, :, None], un, rgbf).astype(np.uint8)
+                if solid.any():
+                    # feather only the boundary band so LANCZOS gets a smooth ramp
+                    soft = ndimage.gaussian_filter(a, sigma=0.7)
+                    band = solid & ndimage.binary_dilation(a < 255, np.ones((3, 3), bool))
+                    a = np.where(band, np.clip(soft, 0, 255), a)
+                    # defringe: edge pixels inherit the nearest OPAQUE pixel's colour
+                    # (removes cream paper contamination without noise amplification)
+                    core = a >= 250
+                    if core.any() and not core.all():
+                        _, (iy, ix) = ndimage.distance_transform_edt(
+                            ~core, return_distances=True, return_indices=True)
+                        rgbf = crop[:, :, :3].astype(np.uint8)
+                        clean = rgbf[iy, ix]
+                        halo = (a > 0) & ~core
+                        rgbf = np.where(halo[:, :, None], clean, rgbf)
+                        crop[:, :, :3] = rgbf
                 crop[:, :, 3] = a.astype(np.uint8)
                 strip.paste(Image.fromarray(crop), (i * fw, 0))
                 # ---- feet baseline: lowest row with real content (>15 px) ----
