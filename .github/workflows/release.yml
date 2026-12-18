@@ -2,6 +2,10 @@ name: Build installers (Win / Linux / macOS)
 
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Targets to build: all / win / linux / mac'
+        default: 'all'
   push:
     tags: ['v*']
 
@@ -11,20 +15,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - key: win
+            os: windows-latest
             args: --win nsis zip
             artifact: |
               release/*.exe
               release/*.zip
-          - os: ubuntu-22.04
+          - key: linux
+            os: ubuntu-22.04
             args: --linux appimage
             artifact: |
               release/*.AppImage
-          - os: macos-latest
+          - key: mac
+            os: macos-latest
             args: --mac dmg --x64 --arm64
             artifact: |
               release/*.dmg
     runs-on: ${{ matrix.os }}
+    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == matrix.key
     steps:
       - uses: actions/checkout@v4
 

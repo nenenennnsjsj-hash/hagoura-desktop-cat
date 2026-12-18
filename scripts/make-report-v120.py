@@ -141,9 +141,8 @@ html = f"""<!DOCTYPE html>
 <p style="margin-top:14px"><b>لينكس:</b></p>
 <a class="btn blue" href="{LINKS['appimage']}">⬇ AppImage</a>
 <p style="margin-top:14px"><b>المشاهدة في المتصفح مباشرة:</b></p>
-<a class="btn alt" href="{LINKS['preview']}">▶ فتح المعاينة التفاعلية (filebin)</a>
-<p class="caption">ملاحظة: ملفات exe تُرفع مغلّفة داخل zip (قيود الخوادم) — فُك الغلاف ثم شغّل
-المُثبّت. الرابط المباشر لـ AppImage على gofile.</p>
+<a class="btn alt" href="{LINKS['preview']}">▶ فتح المعاينة التفاعلية (مباشر)</a>
+<p class="caption">كل الروابط أعلاه مباشرة ودائمة على GitHub — بدون أغلفة ولا قيود. نسخ filebin الاحتياطية بالأسفل.</p>
 </div>
 
 <h2>٦) الملفات المهمة في المشروع</h2>
