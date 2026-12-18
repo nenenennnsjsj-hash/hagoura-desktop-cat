@@ -17,7 +17,9 @@ artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 win:
   target:
     - target: nsis
-      arch: [x64]
+      arch: [x64, ia32]
+    - target: zip
+      arch: [x64, ia32]
   icon: assets/cat/icons/icon_512.png
   # set to true (requires wine on Linux / native on Windows) to embed the
   # icon + version resources into the .exe itself

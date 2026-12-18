@@ -1,7 +1,6 @@
-import { protocol, net, app } from 'electron';
+import { protocol, app } from 'electron';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { ASSET_PROTOCOL } from '../shared/constants';
 import { resolveAssetPath } from '../shared/asset-path';
 import type { AssetManifest } from '../shared/types';
@@ -21,13 +20,19 @@ export { resolveAssetPath };
  */
 export function registerAssetProtocol(): void {
   assetsRoot = assetsDir();
-  protocol.handle(ASSET_PROTOCOL, (request) => {
-    const url = new URL(request.url);
-    const resolved = resolveAssetPath(url.pathname, assetsRoot);
-    if (resolved === null) {
-      return new Response('forbidden', { status: 403 });
+  // registerFileProtocol works on every Electron (incl. 22 for Win7/32-bit support)
+  protocol.registerFileProtocol(ASSET_PROTOCOL, (request, callback) => {
+    try {
+      const url = new URL(request.url);
+      const resolved = resolveAssetPath(url.pathname, assetsRoot);
+      if (resolved === null) {
+        callback({ error: -10 }); // net::ERR_ACCESS_DENIED
+        return;
+      }
+      callback({ path: resolved });
+    } catch {
+      callback({ error: -2 }); // net::ERR_FAILED
     }
-    return net.fetch(pathToFileURL(resolved).toString());
   });
 }
 
