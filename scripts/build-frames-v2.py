@@ -79,7 +79,7 @@ def clean_pockets(rgb, alpha):
     # paper-textured paint via 1-3px channels, shredding the sweater/fur into
     # holes that still touch the outside. Close the micro-channels first, then
     # fill the enclosed holes; big cream pockets (tail/body paper gaps) reopen.
-    solid = ndimage.binary_closing(alpha > 0, structure=np.ones((5, 5), bool))
+    solid = ndimage.binary_closing(alpha > 0, structure=np.ones((13, 13), bool))
     filled = ndimage.binary_fill_holes(solid)
     new_fill = filled & (alpha == 0)
     if new_fill.any():
@@ -89,8 +89,11 @@ def clean_pockets(rgb, alpha):
             hs[0] = 0
             for hi in range(1, nh + 1):
                 reg = labh == hi
-                if hs[hi] > 430 and (dist[reg] < 62.0).mean() > 0.72:
-                    continue  # real paper pocket stays open
+                # cream-ish holes (any size) are paper/fur-gap pockets: keep
+                # them transparent. only NON-cream interiors (sweater, cushion)
+                # get filled back in.
+                if (dist[reg] < 62.0).mean() > 0.55:
+                    continue
                 alpha[reg] = 255
     # leftover: isolated cream-only specks
     lab, n = ndimage.label(alpha > 0)
@@ -126,6 +129,93 @@ def kill_label_components(a):
             # shrank it 1px; the extra margin removes the antialiasing rim)
             grow = ndimage.binary_dilation(lab == i, np.ones((3, 3)), iterations=3)
             a[grow & (a > 0)] = 0
+    return a
+
+
+MARK_ANIMS = {'sleep', 'fall', 'sad', 'surprise', 'love', 'angry', 'drag',
+              'pounce', 'sneak', 'play', 'stretch', 'window', 'petting'}
+# anims whose motion-dash art lives near the bottom rows (skip run-line rule there)
+DASH_ANIMS = {'fall', 'drag'}
+
+
+def _runs1d(m):
+    out = np.zeros(len(m), np.int32)
+    i, n = 0, len(m)
+    while i < n:
+        if m[i]:
+            j = i
+            while j < n and m[j]:
+                j += 1
+            out[i:j] = j - i
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def final_sweep(rgb, a, anim):
+    """Kill ground-line bars + stray specks on the FINAL feathered frame.
+    Keeps: curved motion dashes (bbox tall), real marks (bright, in MARK_ANIMS),
+    thick body/object pixels (vertical run > 6)."""
+    ch, cw = a.shape
+    solid = a >= 40          # label the VISIBLE mask (catches visible-only fragments)
+    if not solid.any():
+        return a
+    bright = rgb.astype(np.float32).mean(axis=2)
+    sat = rgb.max(axis=2).astype(np.int16) - rgb.min(axis=2).astype(np.int16)
+    lab, n = ndimage.label(solid)
+    sizes = np.bincount(lab.ravel()); sizes[0] = 0
+    main_id = int(sizes.argmax())
+    objs = ndimage.find_objects(lab)
+    near_main = ndimage.binary_dilation(lab == main_id, np.ones((7, 7), bool))
+    kill = np.zeros(n + 1, bool)
+    for i in range(1, n + 1):
+        if i == main_id:
+            continue
+        ys, xs = objs[i - 1]
+        area = int(sizes[i])
+        h, w = ys.stop - ys.start, xs.stop - xs.start
+        comp = lab == i
+        mb = float(np.median(bright[comp]))
+        ms = float(np.median(sat[comp]))
+        gap_far = not near_main[ys, xs][comp[ys, xs]].any()
+        touches_edge = (ys.start == 0 or xs.start == 0 or
+                        ys.stop == ch or xs.stop == cw)
+        fill = area / max(1, w * h)
+        bright_mark = anim in MARK_ANIMS and mb >= 150
+        # A/B: flat bottom bars = ground-line / drop-shadow remnants
+        if (anim not in DASH_ANIMS and h <= 8 and w >= 20 and w <= 0.55 * cw and
+                fill >= 0.25 and ys.start >= 0.82 * ch):
+            if mb >= 105 and ms <= 80:            # cream/grey line (any anim)
+                kill[i] = True; continue
+            if h <= 8 and ys.start >= 0.86 * ch:    # dark flat bar at very bottom
+                kill[i] = True; continue
+        # C: far tiny specks
+        if area <= 60 and gap_far and not bright_mark:
+            kill[i] = True; continue
+        # D: near tiny specks (watercolor grain around the silhouette)
+        if area <= 45 and not gap_far and not bright_mark:
+            kill[i] = True; continue
+        # E: tiny fragments hugging a frame border (label crumbs) - always
+        if area <= 120 and touches_edge and anim != 'window':
+            kill[i] = True; continue
+    if kill.any():
+        remap = kill[lab]
+        a = np.where(remap, 0, a)
+    # F: thin bright run-lines at the bottom (attached case: between/beyond paws)
+    if anim not in DASH_ANIMS and anim != 'window':
+        solid = a >= 40
+        vrun = np.zeros_like(a, np.int32)
+        hrun = np.zeros_like(a, np.int32)
+        for x in range(cw):
+            vrun[:, x] = _runs1d(solid[:, x])
+        for y in range(ch):
+            hrun[y] = _runs1d(solid[y])
+        band = slice(int(ch * 0.82), ch)
+        cut = (a >= 40) & (bright >= 105) & (sat <= 80)
+        cut[band] &= (vrun[band] <= 6) & (hrun[band] >= 20)
+        cut[:int(ch * 0.82)] = False
+        a = np.where(cut, 0, a)
     return a
 
 
@@ -224,9 +314,12 @@ def sanitize_cell(rgb, a, ch, cw, anim=None):
             kill[i] = True
             continue
         # G5a: micro dots in every anim (real marks are >= 200px, dots <= 160px)
+        # - but keep bright marks in MARK_ANIMS (rain drops, glints, pop lines)
         if area <= 260 and not touches:
-            kill[i] = True
-            continue
+            mb_g = float(np.median(bright[comp])) if area else 0.0
+            if not (anim in MARK_ANIMS and mb_g >= 115):
+                kill[i] = True
+                continue
         # G5: isolated micro specks (stray strokes far from any other content)
         if anim in CLEAN_ANIMS and not touches and area <= 1400 and w <= 0.2 * cw and h <= 0.2 * ch:
             kill[i] = True
@@ -357,6 +450,8 @@ def main():
                         rgbf = np.where(halo[:, :, None], clean, rgbf)
                         crop[:, :, :3] = rgbf
                 crop[:, :, 3] = a.astype(np.uint8)
+                a2 = final_sweep(crop[:, :, :3], crop[:, :, 3].copy(), rows[r])
+                crop[:, :, 3] = a2
                 strip.paste(Image.fromarray(crop), (i * fw, 0))
                 # ---- feet baseline: lowest row with real content (>15 px) ----
                 rows_op = (crop[:, :, 3] > 100).sum(axis=1)
@@ -368,6 +463,16 @@ def main():
             s = UNIT / (y1 - y0)
             nw, nh = max(2, round(fw * 4 * s)), max(2, round(fh * s))
             strip = strip.resize((nw, nh), Image.LANCZOS)
+            # ---- final sweep AFTER resize (LANCZOS splits thin bridges and
+            # reveals fragments that were still attached before scaling) ----
+            sa = np.asarray(strip).copy()
+            fw4 = nw // 4
+            for i in range(4):
+                x0, x1 = i * fw4, min((i + 1) * fw4, nw)
+                sub = sa[:, x0:x1]
+                sub[:, :, 3] = final_sweep(sub[:, :, :3], sub[:, :, 3].copy(), anim)
+                sa[:, x0:x1] = sub
+            strip = Image.fromarray(sa)
             out = os.path.join(OUT, f'{anim}.png')
             strip.save(out)
             meta = old[anim]
