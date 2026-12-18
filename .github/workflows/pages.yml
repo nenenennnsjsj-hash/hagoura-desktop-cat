@@ -23,8 +23,8 @@ jobs:
           mkdir -p site
           cp desktop-cat-preview.html site/preview.html
           cp hagoura-gallery.html site/gallery.html
-          cp 13-cat-on-desktop.gif site/demo-tiktok.gif 2>/dev/null || true
-          cp 15-pixel-cat-on-desktop.gif site/demo-pixel.gif 2>/dev/null || true
+          cp screenshots/13-cat-on-desktop.gif site/demo-tiktok.gif 2>/dev/null || true
+          cp screenshots/15-pixel-cat-on-desktop.gif site/demo-pixel.gif 2>/dev/null || true
           cp docs/site-landing.html site/index.html
           cp -r assets/cat/spritesheets site/sprites 2>/dev/null || true
 
