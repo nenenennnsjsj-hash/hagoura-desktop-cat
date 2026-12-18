@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>هجورة 🐈 — قطة سطح المكتب التفاعلية</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    background: linear-gradient(160deg, #1c1c22 0%, #2a2130 55%, #3a2430 100%);
+    color: #efe9e2; min-height: 100vh; overflow-x: hidden;
+  }
+  .hero { text-align: center; padding: 60px 20px 30px; }
+  .hero img { width: min(280px, 60vw); image-rendering: auto;
+              filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); animation: bob 3.2s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1.5deg); } }
+  h1 { font-size: clamp(34px, 7vw, 58px); margin: 18px 0 8px; color: #f2b8a0; }
+  .tag { color: #cfc4ba; font-size: clamp(16px, 3.4vw, 21px); max-width: 640px; margin: 0 auto; line-height: 2; }
+  .btns { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 34px 20px 10px; }
+  .btn {
+    padding: 15px 30px; border-radius: 14px; text-decoration: none; font-weight: 700;
+    font-size: 17px; color: #fff; transition: transform .15s, box-shadow .15s;
+    box-shadow: 0 10px 22px rgba(0,0,0,.3);
+  }
+  .btn:hover { transform: translateY(-3px); box-shadow: 0 16px 30px rgba(0,0,0,.4); }
+  .b1 { background: linear-gradient(135deg, #c0574a, #a24b3d); }
+  .b2 { background: linear-gradient(135deg, #3d6b57, #2f5544); }
+  .b3 { background: linear-gradient(135deg, #35577d, #2a4463); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+           gap: 18px; max-width: 1000px; margin: 46px auto; padding: 0 20px; }
+  .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+          border-radius: 16px; padding: 22px; }
+  .card h3 { color: #f2b8a0; margin-bottom: 10px; font-size: 19px; }
+  .card p { color: #cfc4ba; line-height: 1.95; font-size: 15px; }
+  .frames { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 26px 20px; }
+  .frames img { height: 110px; background: rgba(255,255,255,.06); border-radius: 14px; padding: 6px; }
+  footer { text-align: center; color: #9b9089; padding: 34px 20px 46px; font-size: 14px; line-height: 2; }
+  code { background: rgba(255,255,255,.1); padding: 2px 9px; border-radius: 7px; direction: ltr; display: inline-block; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <img src="sprites/idle.png" alt="هجورة">
+    <h1>هجورة 🐈</h1>
+    <p class="tag">
+      قطة سطح المكتب التفاعلية — تمشي وتقفز وتنام على شريط المهام وتتحرك بين نوافذك.
+      اسحبها واحملها واعطف عليها… كل ذلك بـ 24 حركة مرسومة بأسلوب المائي.
+    </p>
+    <div class="btns">
+      <a class="btn b1" href="preview.html">▶ جرّب المعاينة التفاعلية</a>
+      <a class="btn b2" href="gallery.html">🖼 معرض الحركات</a>
+      <a class="btn b3" href="https://github.com/nenenennnsjsj-hash/hagoura-desktop-cat/releases">⬇ حمّل المُثبّتات</a>
+    </div>
+  </div>
+
+  <div class="frames">
+    <img src="sprites/idle.png" alt=""><img src="sprites/walk.png" alt="">
+    <img src="sprites/sit.png" alt=""><img src="sprites/play.png" alt="">
+    <img src="sprites/love.png" alt=""><img src="sprites/sleep.png" alt="">
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h3>🖥 تعيش على سطح المكتب</h3>
+      <p>تطبيق Electron بطبقة شفافة فوق كل النوافذ — تمشي على شريط المهام وتقفز على
+      حواف النوافذ بمحرك فيزياء وسلوك مستقل (23 حالة).</p>
+    </div>
+    <div class="card">
+      <h3>🎨 24 حركة مائية</h3>
+      <p>من الشيتات المرسومة يدوياً: المشي والركض والقفز والنوم والأكل والشرب
+      والعجن والصعود والاختباء والانقضاض — ومواقف المشاعر: الحب والغضب والحزن والمفاجأة.</p>
+    </div>
+    <div class="card">
+      <h3>🖐 تفاعلية بالكامل</h3>
+      <p>اسحبها واحملها وارمِها برفق (أو بقوة!)، واعطف عليها، ونادِها، وأطعمها،
+      وشغّل معها — وستتفاعل مع كل حركة منك.</p>
+    </div>
+  </div>
+
+  <footer>
+    هجورة — Desktop Cat v1.2.0 · الكود والمُثبّتات على
+    <a href="https://github.com/nenenennnsjsj-hash/hagoura-desktop-cat" style="color:#f2b8a0">GitHub</a><br>
+    صُنعت بـ ❤️ — والصور مرسومة بأسلوب الألوان المائية
+  </footer>
+</body>
+</html>
