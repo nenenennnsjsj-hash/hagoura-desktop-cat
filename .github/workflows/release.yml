@@ -21,7 +21,7 @@ jobs:
             artifact: |
               release/*.AppImage
           - os: macos-latest
-            args: --mac dmg
+            args: --mac dmg --x64 --arm64
             artifact: |
               release/*.dmg
     runs-on: ${{ matrix.os }}
@@ -43,7 +43,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder ${{ matrix.args }}
+        run: npx electron-builder ${{ matrix.args }} --publish never
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
